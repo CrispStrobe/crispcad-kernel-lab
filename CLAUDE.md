@@ -3,12 +3,19 @@
 The CrispCAD kernel lab (`crispcad-kernel-lab`) is a renamed fork of kernelCAD (MIT). It builds
 the exact kernel consumed by [CrispCAD](https://github.com/CrispStrobe/CrispCAD). Read [AGENTS.md](AGENTS.md).
 
-## No deployment
+## No deployment, one kind of release
 
 The lab has no hosted app, website, MCP gateway or npm release pipeline. Never
-deploy or publish. Upstream workflows are archived inactive in
+deploy anything and never publish to npm. Upstream workflows are archived inactive in
 `ci/upstream-workflows/`; run checks locally (`npm run typecheck`, `npm test`,
 `npm run lint`, `npm run licence:audit`).
+
+The one exception is `@crispcad/exact-kernel`, which CrispCAD installs from a GitHub
+release tarball (`exact-kernel-v<version>`, pinned by URL and integrity). When the owner
+or a CrispCAD handoff asks for a kernel release, build it with
+`sh packages/exact-kernel/scripts/release.sh` (smlibwasm from source, checked against
+`BUILD-PROVENANCE.json` and npm) and publish that tarball as a GitHub release with its
+SHA-256 and npm integrity in the notes. Nothing else is released.
 
 ## Licence policy
 
