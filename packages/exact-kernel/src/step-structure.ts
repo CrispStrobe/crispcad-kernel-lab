@@ -179,6 +179,9 @@ export interface StepStructure {
   bodies: StepOccurrence[][];
   /** The expected name of each body, as the reader names it (the solid's, else its product's). */
   names: (string | null)[];
+  /** Since 0.1.12: the STEP entity id of each body's solid. Bodies with the same id are placed
+   * copies of one solid (the reader builds it once and moves copies into its other occurrences). */
+  solids: number[];
   /** True when the file places products in assemblies (at least one occurrence below the top). */
   assembly: boolean;
 }
@@ -322,7 +325,7 @@ export function readStepStructure(text: string): StepStructure {
     return linkedMemo.get(rep)!;
   };
 
-  const bodies: StepOccurrence[][] = [], names: (string | null)[] = [];
+  const bodies: StepOccurrence[][] = [], names: (string | null)[] = [], solids: number[] = [];
   let assembly = false;
   for (const [id, e] of simple) {
     if (!SOLIDS.has(e.type)) continue;
@@ -346,7 +349,8 @@ export function readStepStructure(text: string): StepStructure {
       if (chain.length > 1) assembly = true;
       bodies.push(chain);
       names.push(name);
+      solids.push(id);
     }
   }
-  return { bodies, names, assembly };
+  return { bodies, names, solids, assembly };
 }

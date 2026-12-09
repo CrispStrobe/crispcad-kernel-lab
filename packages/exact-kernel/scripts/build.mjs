@@ -112,7 +112,7 @@ writeFileSync(join(dist, 'bundle-inputs.json'), JSON.stringify({ smlibwasm: smli
 const typesDir = join(root, '.types');
 rmSync(typesDir, { recursive: true, force: true });
 execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')], { stdio: 'inherit' });
-for (const name of ['index', 'exact-kernel', 'smlib-kernel', 'polytope', 'validate']) {
+for (const name of ['index', 'exact-kernel', 'smlib-kernel', 'polytope', 'validate', 'step-structure']) {
   const text = readFileSync(join(typesDir, `${name}.d.ts`), 'utf8').replace(/from '(\.\/[^']+)\.ts'/g, "from '$1.js'");
   if (/from '@classcad|import\(|smlib-context|smlib-profile/.test(text)) throw new Error(`${name}.d.ts exposes adapter internals`);
   writeFileSync(join(dist, `${name}.d.ts`), text);
