@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Andrii Shylenko and kernelCAD contributors
 
-import { unzipSync } from 'fflate';
 import * as replicad from 'replicad';
 import { OcctBackend } from './occtBackend';
 import { buildManifoldShells, manifoldTopology, weldTriangles, type TriangleSoup } from './stlTopology';
+import { multiShellGeometryIssue } from './import3mfShells';
 import { getOC } from 'replicad';
-import { promoteClosedShell } from './surfaceSewLowerer';
+import { promoteShellsWithCavities } from './stlCavities';
 import { STL_DEFAULT_MAX_TRIANGLES } from '../../../shared/mesh/stlInfo';
+import {
+  assertRequiredExtensions,
+  attribute,
+  partKey,
+  productionPrefix,
+  read3mfPackage,
+  ThreeMfImportError,
+  type ThreeMfPackage,
+  XML_TAG_ATTRIBUTES,
+} from './import3mfPackage';
+
+export { ThreeMfImportError } from './import3mfPackage';
 
 const UNIT_TO_MM: Record<string, number> = {
   micron: 0.001,
@@ -18,47 +30,20 @@ const UNIT_TO_MM: Record<string, number> = {
   meter: 1000,
 };
 
-export class ThreeMfImportError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ThreeMfImportError';
-  }
-}
-
 export interface ThreeMfMesh {
   /** Nine double-precision coordinates per triangle, already scaled to mm. */
   positions: TriangleSoup;
   /** One transformed mesh per component instance, as views into `positions`. */
   bodies: TriangleSoup[];
+  /** One placed object per build item, including all of its component meshes. */
+  items: Array<{ objectId: string; name?: string; positions: TriangleSoup }>;
   unit: string;
   triangleCount: number;
-}
-
-function attribute(tag: string, name: string): string | undefined {
-  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
-  return match?.[1] ?? match?.[2];
 }
 
 function numberAttribute(tag: string, name: string): number {
   const value = attribute(tag, name);
   return value === undefined || value.trim() === '' ? Number.NaN : Number(value);
-}
-
-function getModelXml(bytes: Uint8Array): string {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new ThreeMfImportError('3MF is not a readable ZIP archive.');
-  }
-  const names = Object.keys(files);
-  const canonical = names.find((name) => name.toLowerCase() === '3d/3dmodel.model');
-  const candidates = names.filter((name) => /^3d\/.+\.model$/i.test(name));
-  const modelName = canonical ?? (candidates.length === 1 ? candidates[0] : undefined);
-  if (!modelName || !files[modelName]) {
-    throw new ThreeMfImportError('3MF must contain one unambiguous 3D model part.');
-  }
-  return new TextDecoder().decode(files[modelName]);
 }
 
 interface ObjectMesh {
@@ -68,36 +53,22 @@ interface ObjectMesh {
 
 interface ObjectComponent {
   objectId: string;
+  /** Production extension `p:path`: the model part that holds `objectId`. */
+  path?: string;
   transform: number[];
 }
 
+/** Rules for parsing a model part's objects and component references. */
+interface PartContext {
+  pathAttribute?: string;
+  isRoot: boolean;
+  mode: 'solid' | 'soup' | 'assembly';
+}
+
 type ObjectResource = { kind: 'mesh'; mesh: ObjectMesh } | { kind: 'components'; components: ObjectComponent[] };
+type IndexedObject = { name?: string; resource: string | ObjectResource };
 
 const MAX_COMPONENT_DEPTH = 64;
-
-function meshShellCount(triangles: readonly [number, number, number][]): number {
-  const parent = triangles.map((_triangle, index) => index);
-  const root = (index: number): number => {
-    let current = index;
-    while (parent[current] !== current) current = parent[current];
-    while (parent[index] !== current) {
-      const next = parent[index];
-      parent[index] = current;
-      index = next;
-    }
-    return current;
-  };
-  const owner = new Map<string, number>();
-  triangles.forEach(([a, b, c], index) => {
-    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-      const key = p < q ? `${p}_${q}` : `${q}_${p}`;
-      const first = owner.get(key);
-      if (first === undefined) owner.set(key, index);
-      else parent[root(index)] = root(first);
-    }
-  });
-  return new Set(triangles.map((_triangle, index) => root(index))).size;
-}
 
 function parseObjectVertices(verticesXml: string, objectId: string): number[] {
   const vertices: number[] = [];
@@ -131,13 +102,22 @@ function parseObjectTriangles(trianglesXml: string, vertexCount: number, objectI
     }
   }
   if (triangles.length === 0) throw new ThreeMfImportError(`3MF object ${objectId} has no triangles.`);
-  if (meshShellCount(triangles) > 1) {
-    throw new ThreeMfImportError(`3MF object ${objectId} contains multiple mesh shells; import each closed body as a separate object.`);
-  }
   return triangles;
 }
 
-function parseObjectMesh(objectId: string, body: string, maxTriangles: number): ObjectResource {
+function parseComponent(tag: string, objectId: string, part: PartContext): ObjectComponent {
+  const childObjectId = attribute(tag, 'objectid');
+  if (!childObjectId) throw new ThreeMfImportError(`3MF component in object ${objectId} has no objectid.`);
+  const path = part.pathAttribute === undefined ? undefined : attribute(tag, part.pathAttribute);
+  if (path !== undefined && !part.isRoot) {
+    throw new ThreeMfImportError(
+      `3MF component in object ${objectId} references '${path}'; only the root model part may reference other model parts.`,
+    );
+  }
+  return { objectId: childObjectId, path, transform: parseTransform(attribute(tag, 'transform')) };
+}
+
+function parseObjectMesh(objectId: string, body: string, maxTriangles: number, part: PartContext): ObjectResource {
   const mesh = /<mesh\b[^>]*>([\s\S]*?)<\/mesh\s*>/i.exec(body)?.[1];
   const componentsXml = /<components\b[^>]*>([\s\S]*?)<\/components\s*>/i.exec(body)?.[1];
   if (mesh !== undefined && componentsXml !== undefined) {
@@ -148,9 +128,7 @@ function parseObjectMesh(objectId: string, body: string, maxTriangles: number): 
     const componentRe = /<component\b([^>]*)\/?\s*>/gi;
     let component: RegExpExecArray | null;
     while ((component = componentRe.exec(componentsXml)) !== null) {
-      const childObjectId = attribute(component[1], 'objectid');
-      if (!childObjectId) throw new ThreeMfImportError(`3MF component in object ${objectId} has no objectid.`);
-      components.push({ objectId: childObjectId, transform: parseTransform(attribute(component[1], 'transform')) });
+      components.push(parseComponent(component[1], objectId, part));
     }
     if (components.length === 0) throw new ThreeMfImportError(`3MF object ${objectId} has no components.`);
     return { kind: 'components', components };
@@ -163,19 +141,30 @@ function parseObjectMesh(objectId: string, body: string, maxTriangles: number): 
   }
   const vertices = parseObjectVertices(verticesXml, objectId);
   const triangles = parseObjectTriangles(trianglesXml, vertices.length / 3, objectId, maxTriangles);
+  if (part.mode === 'solid') {
+    const shellIssue = multiShellGeometryIssue(vertices, triangles);
+    if (shellIssue !== undefined) throw new ThreeMfImportError(`3MF object ${objectId} ${shellIssue}`);
+  }
   return { kind: 'mesh', mesh: { vertices, triangles } };
 }
 
-function parseObjectMeshes(xml: string, maxTriangles: number): Map<string, ObjectResource> {
-  const objects = new Map<string, ObjectResource>();
-  const re = /<object\b([^>]*)>([\s\S]*?)<\/object\s*>/gi;
+function indexObjects(xml: string, maxTriangles: number, part: PartContext): Map<string, IndexedObject> {
+  const objects = new Map<string, IndexedObject>();
+  const re = new RegExp(String.raw`<object\b(${XML_TAG_ATTRIBUTES})>([\s\S]*?)</object\s*>`, 'gi');
   let object: RegExpExecArray | null;
   while ((object = re.exec(xml)) !== null) {
     const id = attribute(object[1], 'id');
     if (!id || objects.has(id)) throw new ThreeMfImportError('3MF contains an object with a missing or duplicate id.');
-    objects.set(id, parseObjectMesh(id, object[2], maxTriangles));
+    // Defer soup parsing until the build resolves an object. Solid import
+    // validates the topology of every object in the model part.
+    objects.set(id, {
+      name: attribute(object[1], 'name'),
+      resource: part.mode === 'solid' ? parseObjectMesh(id, object[2], maxTriangles, part) : object[2],
+    });
   }
-  if (objects.size === 0) throw new ThreeMfImportError('3MF model has no core triangle mesh objects.');
+  if (objects.size === 0 && !(part.isRoot && part.pathAttribute)) {
+    throw new ThreeMfImportError('3MF model has no core triangle mesh objects.');
+  }
   return objects;
 }
 
@@ -217,28 +206,77 @@ function composeTransforms(parent: number[], child: number[]): number[] {
   return result;
 }
 
-interface ModelParts {
+interface ModelPart {
   unit: string;
-  unitScale: number;
-  objects: Map<string, ObjectResource>;
-  buildXml: string;
+  objects: Map<string, IndexedObject>;
+  buildXml?: string;
+  context: PartContext;
 }
 
-function parseModelParts(xml: string, maxTriangles: number): ModelParts {
-  const modelTag = /<model\b([^>]*)>/i.exec(xml)?.[1];
-  if (!modelTag) throw new ThreeMfImportError('3MF model part has no model element.');
-  const requiredExtensions = attribute(modelTag, 'requiredextensions');
-  if (requiredExtensions?.trim()) {
-    throw new ThreeMfImportError(`3MF requires unsupported extensions: ${requiredExtensions.trim()}.`);
-  }
+function parseModelPart(xml: string, maxTriangles: number, isRoot: boolean, mode: PartContext['mode']): ModelPart {
+  const modelTag = new RegExp(String.raw`<model\b(${XML_TAG_ATTRIBUTES})>`, 'i').exec(xml)?.[1];
+  if (modelTag === undefined) throw new ThreeMfImportError('3MF model part has no model element.');
+  const prefix = productionPrefix(modelTag);
+  assertRequiredExtensions(modelTag, prefix);
   const unit = attribute(modelTag, 'unit') ?? 'millimeter';
-  const unitScale = UNIT_TO_MM[unit];
-  if (unitScale === undefined) throw new ThreeMfImportError(`3MF unit '${unit}' is not supported.`);
+  if (UNIT_TO_MM[unit] === undefined) throw new ThreeMfImportError(`3MF unit '${unit}' is not supported.`);
   if (!/<resources\b/i.test(xml)) throw new ThreeMfImportError('3MF model part has no resources element.');
-  const objects = parseObjectMeshes(xml, maxTriangles);
-  const buildXml = /<build\b[^>]*>([\s\S]*?)<\/build\s*>/i.exec(xml)?.[1];
-  if (buildXml === undefined) throw new ThreeMfImportError('3MF model part has no build element.');
-  return { unit, unitScale, objects, buildXml };
+  const context = { pathAttribute: prefix === undefined ? undefined : `${prefix}:path`, isRoot, mode };
+  const objects = indexObjects(xml, maxTriangles, context);
+  const build = new RegExp(String.raw`<build\b${XML_TAG_ATTRIBUTES}(?:/\s*>|>([\s\S]*?)</build\s*>)`, 'i').exec(xml);
+  const buildXml = build === null ? undefined : (build[1] ?? '');
+  if (isRoot && mode !== 'soup' && buildXml === undefined) throw new ThreeMfImportError('3MF model part has no build element.');
+  return { unit, objects, buildXml, context };
+}
+
+/** Model parts by part key: the root, plus each Production `p:path` target parsed on first use. */
+class ModelParts {
+  readonly root: ModelPart;
+  readonly unitScale: number;
+  private readonly parts = new Map<string, ModelPart>();
+  private readonly pkg: ThreeMfPackage;
+  private readonly maxTriangles: number;
+  private readonly mode: PartContext['mode'];
+
+  constructor(pkg: ThreeMfPackage, maxTriangles: number, mode: PartContext['mode']) {
+    this.pkg = pkg;
+    this.maxTriangles = maxTriangles;
+    this.mode = mode;
+    const xml = pkg.modelXml(pkg.rootPath)!;
+    this.root = parseModelPart(xml, maxTriangles, true, mode);
+    this.unitScale = UNIT_TO_MM[this.root.unit];
+    this.parts.set(partKey(pkg.rootPath), this.root);
+  }
+
+  /** Resolve `objectId` in the root part, or in the part a Production path names. */
+  object(objectId: string, path: string | undefined): { key: string; object: ObjectResource; name?: string } {
+    const key = partKey(path ?? this.pkg.rootPath);
+    const part = this.part(key, path);
+    const entry = part.objects.get(objectId);
+    if (entry === undefined) {
+      const where = key === partKey(this.pkg.rootPath) ? '' : ` in '${path}'`;
+      throw new ThreeMfImportError(`3MF references missing object '${objectId}'${where}.`);
+    }
+    if (typeof entry.resource === 'string') {
+      entry.resource = parseObjectMesh(objectId, entry.resource, this.maxTriangles, part.context);
+    }
+    return { key: `${key}#${objectId}`, object: entry.resource, name: entry.name };
+  }
+
+  private part(key: string, path: string | undefined): ModelPart {
+    const cached = this.parts.get(key);
+    if (cached) return cached;
+    const xml = this.pkg.modelXml(key);
+    if (xml === undefined) throw new ThreeMfImportError(`3MF model part '${path}' is missing from the package.`);
+    const part = parseModelPart(xml, this.maxTriangles, false, this.mode);
+    if (part.unit !== this.root.unit) {
+      throw new ThreeMfImportError(
+        `3MF model part '${path}' unit '${part.unit}' differs from the root model unit '${this.root.unit}'.`,
+      );
+    }
+    this.parts.set(key, part);
+    return part;
+  }
 }
 
 function appendTransformedTriangle(
@@ -269,22 +307,21 @@ interface BuildMeshState {
 }
 
 function appendObjectInstances(
-  objectId: string,
-  objects: Map<string, ObjectResource>,
+  reference: { objectId: string; path?: string },
+  parts: ModelParts,
   transform: number[],
-  unitScale: number,
   maxTriangles: number,
   state: BuildMeshState,
   ancestry: Set<string>,
-): void {
-  const object = objectId === undefined ? undefined : objects.get(objectId);
-  if (!object) throw new ThreeMfImportError(`3MF references missing object '${objectId}'.`);
-  if (ancestry.has(objectId)) throw new ThreeMfImportError(`3MF component reference cycle includes object '${objectId}'.`);
+): string | undefined {
+  const { objectId } = reference;
+  const { key, object, name } = parts.object(objectId, reference.path);
+  if (ancestry.has(key)) throw new ThreeMfImportError(`3MF component reference cycle includes object '${objectId}'.`);
   if (ancestry.size >= MAX_COMPONENT_DEPTH) {
     throw new ThreeMfImportError(`3MF component nesting exceeds the ${MAX_COMPONENT_DEPTH} object depth limit.`);
   }
 
-  ancestry.add(objectId);
+  ancestry.add(key);
   try {
     if (object.kind === 'components') {
       for (const component of object.components) {
@@ -292,9 +329,9 @@ function appendObjectInstances(
         if (transformDeterminant(componentTransform) === 0) {
           throw new ThreeMfImportError(`3MF component in object '${objectId}' has a singular transform.`);
         }
-        appendObjectInstances(component.objectId, objects, componentTransform, unitScale, maxTriangles, state, ancestry);
+        appendObjectInstances(component, parts, componentTransform, maxTriangles, state, ancestry);
       }
-      return;
+      return name;
     }
 
     const triangleCount = object.mesh.triangles.length;
@@ -306,28 +343,55 @@ function appendObjectInstances(
     if (determinant === 0) throw new ThreeMfImportError(`3MF mesh instance '${objectId}' has a singular transform.`);
     const positions: number[] = [];
     for (const triangle of object.mesh.triangles) {
-      appendTransformedTriangle(positions, object.mesh.vertices, triangle, transform, unitScale, determinant < 0);
+      appendTransformedTriangle(positions, object.mesh.vertices, triangle, transform, parts.unitScale, determinant < 0);
     }
     state.bodyPositions.push(positions);
     state.triangleCount = totalTriangleCount;
+    return name;
   } finally {
-    ancestry.delete(objectId);
+    ancestry.delete(key);
   }
 }
 
-/** Parse core 3MF mesh objects and build items into a double-precision triangle soup in mm. */
-export function parse3mfMesh(bytes: Uint8Array, maxTriangles = STL_DEFAULT_MAX_TRIANGLES): ThreeMfMesh {
-  const xml = getModelXml(bytes);
-  const model = parseModelParts(xml, maxTriangles);
-  const state: BuildMeshState = { bodyPositions: [], triangleCount: 0 };
-  const itemRe = /<item\b([^>]*)\/?\s*>/gi;
+function* buildItems(parts: ModelParts): Generator<ObjectComponent> {
+  const { root } = parts;
+  if (root.buildXml === undefined) {
+    // Older triangle-soup callers also accept resource-only mesh packages.
+    for (const objectId of root.objects.keys()) {
+      const { object } = parts.object(objectId, undefined);
+      if (object.kind === 'mesh') yield { objectId, transform: parseTransform(undefined) };
+    }
+    return;
+  }
+  const { pathAttribute } = root.context;
+  const itemRe = new RegExp(String.raw`<item\b(${XML_TAG_ATTRIBUTES})>`, 'gi');
   let item: RegExpExecArray | null;
-  while ((item = itemRe.exec(model.buildXml)) !== null) {
+  while ((item = itemRe.exec(root.buildXml)) !== null) {
     const objectId = attribute(item[1], 'objectid');
     if (!objectId) throw new ThreeMfImportError('3MF build item has no objectid.');
+    const path = pathAttribute === undefined ? undefined : attribute(item[1], pathAttribute);
     const transform = parseTransform(attribute(item[1], 'transform'));
     if (transformDeterminant(transform) === 0) throw new ThreeMfImportError('3MF build item has a singular transform.');
-    appendObjectInstances(objectId, model.objects, transform, model.unitScale, maxTriangles, state, new Set());
+    yield { objectId, path, transform };
+  }
+}
+
+/**
+ * Read placed core and Production-extension mesh instances in millimetres.
+ * Soup consumers validate their own topology. Single-part reconstruction also
+ * accepts legacy archives that contain mesh resources without a build element.
+ */
+export function parse3mfMesh(
+  bytes: Uint8Array, maxTriangles = STL_DEFAULT_MAX_TRIANGLES, mode: PartContext['mode'] = 'solid',
+): ThreeMfMesh {
+  const parts = new ModelParts(read3mfPackage(bytes), maxTriangles, mode);
+  const { root } = parts;
+  const state: BuildMeshState = { bodyPositions: [], triangleCount: 0 };
+  const itemRanges: Array<{ objectId: string; name?: string; start: number; end: number }> = [];
+  for (const item of buildItems(parts)) {
+    const start = state.triangleCount * 9;
+    const name = appendObjectInstances(item, parts, item.transform, maxTriangles, state, new Set());
+    itemRanges.push({ objectId: item.objectId, name, start, end: state.triangleCount * 9 });
   }
   const positionCount = state.bodyPositions.reduce((total, positions) => total + positions.length, 0);
   const positions = new Float64Array(positionCount);
@@ -341,7 +405,8 @@ export function parse3mfMesh(bytes: Uint8Array, maxTriangles = STL_DEFAULT_MAX_T
   if (positions.length === 0 || positions.some((coordinate) => !Number.isFinite(coordinate))) {
     throw new ThreeMfImportError('3MF build contains no usable finite mesh triangles.');
   }
-  return { positions, bodies, unit: model.unit, triangleCount: state.triangleCount };
+  const items = itemRanges.map(({ objectId, name, start, end }) => ({ objectId, name, positions: positions.subarray(start, end) }));
+  return { positions, bodies, items, unit: root.unit, triangleCount: state.triangleCount };
 }
 
 export interface Import3mfOptions {
@@ -358,32 +423,22 @@ export interface Import3mfResult {
   unit: string;
 }
 
-function promoteShells(shells: unknown[]): replicad.Shape3D[] {
-  const solids = shells.map((shell) => promoteClosedShell(shell));
-  if (solids.some((solid) => solid === null)) {
-    for (const shell of shells) (shell as { delete?: () => void }).delete?.();
-    for (const solid of solids) (solid as { delete?: () => void } | null)?.delete?.();
-    throw new ThreeMfImportError('3MF mesh did not form BRepCheck-valid closed solids.');
-  }
-  return solids as replicad.Shape3D[];
-}
-
-function assembleSolids(solids: replicad.Shape3D[], shells: unknown[]): unknown {
+function assembleSolids(solids: unknown[], shells: unknown[]): unknown {
+  let result: unknown;
   if (solids.length === 1) {
-    (shells[0] as { delete?: () => void }).delete?.();
-    return solids[0];
+    result = solids[0];
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const oc = getOC() as any;
+    const compound = new oc.TopoDS_Compound();
+    const builder = new oc.TopoDS_Builder();
+    builder.MakeCompound(compound);
+    solids.forEach((solid) => builder.Add(compound, solid));
+    builder.delete?.();
+    result = compound;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const oc = getOC() as any;
-  const compound = new oc.TopoDS_Compound();
-  const builder = new oc.TopoDS_Builder();
-  builder.MakeCompound(compound);
-  solids.forEach((solid, index) => {
-    builder.Add(compound, solid);
-    (shells[index] as { delete?: () => void }).delete?.();
-  });
-  builder.delete?.();
-  return compound;
+  for (const shell of shells) (shell as { delete?: () => void }).delete?.();
+  return result;
 }
 
 /** Build validated faceted B-rep solids from a core 3MF mesh. */
@@ -392,7 +447,7 @@ export function import3mfBytes(bytes: Uint8Array, options: Import3mfOptions = {}
   const mesh = parse3mfMesh(bytes, maxTriangles);
   const tolerance = options.tolerance ?? 1e-6;
   const shells: unknown[] = [];
-  const solids: replicad.Shape3D[] = [];
+  const solids: unknown[] = [];
   let shape: unknown;
   try {
     for (const body of mesh.bodies) {
@@ -407,8 +462,9 @@ export function import3mfBytes(bytes: Uint8Array, options: Import3mfOptions = {}
       }
       const built = buildManifoldShells(welded, topology);
       if (!built) throw new ThreeMfImportError('OCCT could not construct all planar triangle faces from a 3MF mesh instance.');
-      const bodySolids = promoteShells(built.shells);
       shells.push(...built.shells);
+      const bodySolids = promoteShellsWithCavities(welded, topology, built.shells);
+      if (bodySolids === null) throw new ThreeMfImportError('3MF mesh did not form BRepCheck-valid closed solids.');
       solids.push(...bodySolids);
     }
     shape = assembleSolids(solids, shells);

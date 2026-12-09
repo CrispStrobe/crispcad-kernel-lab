@@ -9,10 +9,9 @@
 import { evaluateAndBuildScript } from '../../cli/commands/evaluate';
 import type { Assembly } from '../../../modeling/capture/assembly';
 import { resolveParts } from '../../../modeling/runtime/dfm/runDfmChecks';
-import { inferredProcess } from '../../script-runtime/bom';
+import { inferredProcess, isPurchasedPart } from '../../script-runtime/bom';
 import type { ShapeBackend } from '../../../kernel/backends/backend';
 import type { BuiltModel } from '../../../modeling/buildModel';
-import type { FeatureRecord } from '../../../shared/intent/featureRecord';
 import { isFabProcess, type FabProcess } from '../../../shared/fab';
 import {
   estimateJob,
@@ -99,7 +98,7 @@ async function collectAssemblyParts(model: BuiltModel, assemblies: readonly Asse
   const skippedPurchased: string[] = [];
   for (const arm of assemblies) {
     for (const part of arm.__parts()) {
-      if (purchased(model.records, part.originalShape.id)) {
+      if (part.process === 'purchased' || isPurchasedPart(model.records, part)) {
         skippedPurchased.push(part.name);
         continue;
       }
@@ -110,7 +109,7 @@ async function collectAssemblyParts(model: BuiltModel, assemblies: readonly Asse
         ...measured,
         declaredMaterial: part.material,
         declaredDensityKgPerM3: part.density,
-        modelProcess: part.process ?? inferredProcess(model.records, part.originalShape.id),
+        modelProcess: part.process ?? inferredProcess(model.records, part.originalShape.id, part.material),
         processSource: part.process !== undefined ? 'declared' : 'inferred',
         ...(part.stock !== undefined ? { stock: part.stock } : {}),
       });
@@ -132,10 +131,6 @@ function singleShapeParts(model: BuiltModel): JobPart[] {
     });
   }
   return parts;
-}
-
-function purchased(records: readonly FeatureRecord[], shapeId: string): boolean {
-  return records.find(record => record.id === shapeId)?.metadata?.catalogPart !== undefined;
 }
 
 function measure(name: string, shape: ShapeBackend): Pick<JobPart, 'name' | 'geometry'> | undefined {

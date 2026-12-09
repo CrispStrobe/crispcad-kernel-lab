@@ -12853,7 +12853,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/alpine-expedition/snow-wall-shovel.kcad.ts",
       "preview": "/assets/alpine-expedition-snow-wall-shovel.png",
-      "sourceSha256": "dfe0e427f34cae8ce371dca8cc25506153b03be124f39687029886ad54a9817f",
+      "sourceSha256": "979acbc647efd29614985b5a3447ca34615a5b005ee5520b9141985f08a4af51",
       "triangleBudget": 2400,
       "params": [
         {
@@ -28082,13 +28082,14 @@
       "id": "bottling-stand",
       "kit": "apiary",
       "title": "Honey bottling stand",
-      "description": "Small bottling platform with raised support rails, bottle seat and valve clearance. Material controls: timber, stainless, rubber. Presets: brightStainless and warmHarvest.",
+      "description": "Two-level timber honey bottling stand with a lidded stainless pail, a downward honey gate, and an open amber glass jar on the lower shelf. Overall scale, jar height and four material colors are editable. Includes bright stainless and warm harvest presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
         "apiary",
         "beekeeping",
         "honey",
+        "bottling",
         "agriculture",
         "low poly",
         "scene prop"
@@ -28102,7 +28103,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/apiary/bottling-stand.kcad.ts",
       "preview": "/assets/apiary-bottling-stand.png",
-      "sourceSha256": "b02c2119adb3c4cd6eb4465b20d15dc2bd5879573188a29c4a5ec4857de69266",
+      "sourceSha256": "9ac69bb8ffb8b0faf4ebec7f5c59f556c454c6ad692b3d07b34b86fda3b2bdc9",
       "triangleBudget": 1800,
       "params": [
         {
@@ -28131,26 +28132,43 @@
           "type": "color",
           "default": "#333a3b",
           "label": "Rubber"
+        },
+        {
+          "name": "glass",
+          "type": "color",
+          "default": "#da8a24",
+          "label": "Amber glass"
+        },
+        {
+          "name": "jarHeight",
+          "type": "number",
+          "default": 115,
+          "label": "Jar height (mm)",
+          "min": 85,
+          "max": 135,
+          "step": 5
         }
       ],
       "presets": {
         "brightStainless": {
           "timber": "#d4a462",
           "stainless": "#d9dfdc",
-          "rubber": "#485152"
+          "rubber": "#485152",
+          "glass": "#e8ab3c"
         },
         "warmHarvest": {
           "timber": "#68543d",
           "stainless": "#788482",
-          "rubber": "#252b2c"
+          "rubber": "#252b2c",
+          "glass": "#b76a1e"
         }
       },
       "stats": {
-        "triangles": 84,
+        "triangles": 1253,
         "sizeM": [
-          0.56,
-          0.485,
-          0.43
+          0.36,
+          0.568,
+          0.45
         ],
         "minUpM": 0,
         "materials": 1
@@ -28160,29 +28178,52 @@
           "name": "timber",
           "color": "#b8874a",
           "parts": [
-            "base",
-            "back-post",
-            "top-rail",
-            "bottle-stop"
+            "pail-platform",
+            "jar-shelf",
+            "runner-left",
+            "pail-leg-left-front",
+            "pail-leg-left-rear",
+            "jar-leg-left-front",
+            "jar-leg-left-rear",
+            "runner-right",
+            "pail-leg-right-front",
+            "pail-leg-right-rear",
+            "jar-leg-right-front",
+            "jar-leg-right-rear"
           ],
           "param": "timber"
-        },
-        {
-          "name": "stainless",
-          "color": "#aeb9b7",
-          "parts": [
-            "left-guide",
-            "right-guide"
-          ],
-          "param": "stainless"
         },
         {
           "name": "rubber",
           "color": "#333a3b",
           "parts": [
-            "front-feet"
+            "foot-left-front",
+            "foot-left-rear",
+            "foot-right-front",
+            "foot-right-rear",
+            "lid-grip",
+            "gate-lever"
           ],
           "param": "rubber"
+        },
+        {
+          "name": "stainless",
+          "color": "#aeb9b7",
+          "parts": [
+            "bottling-pail",
+            "lid",
+            "honey-gate",
+            "gate-spout"
+          ],
+          "param": "stainless"
+        },
+        {
+          "name": "glass",
+          "color": "#da8a24",
+          "parts": [
+            "open-jar"
+          ],
+          "param": "glass"
         }
       ]
     },
@@ -66332,7 +66373,7 @@
       "id": "portable-site-water-tank",
       "kit": "construction-equipment",
       "title": "Portable site water tank",
-      "description": "Skid-mounted water tank with fill cap, outlet valve and protective frame. Material controls: equipment enamel paint, exposed structural steel; weathered and highVisibility presets.",
+      "description": "Skid-mounted site water tank with a moulded fill neck, screw cap and side outlet valve. Material controls: polyethylene shell, polypropylene filler cap, galvanised skid steel; siteBlue and weatheredPolyethylene presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -66351,7 +66392,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/construction-equipment/portable-site-water-tank.kcad.ts",
       "preview": "/assets/construction-equipment-portable-site-water-tank.png",
-      "sourceSha256": "bd9790f6e4f843dbf74f1e3a9ea0f09bbb7525be5c2c32d65310ede78012b89f",
+      "sourceSha256": "090e6ffb1e3ae6ff2d6a2ba1547b784c9b1f045072660f25371e18d148723065",
       "triangleBudget": 2200,
       "params": [
         {
@@ -66364,33 +66405,41 @@
           "step": 0.05
         },
         {
-          "name": "equipmentPaintColor",
+          "name": "tankPolyethyleneColor",
           "type": "color",
-          "default": "#e1a31b",
-          "label": "Equipment enamel paint"
+          "default": "#e7ecee",
+          "label": "Polyethylene tank shell"
+        },
+        {
+          "name": "polypropyleneCapColor",
+          "type": "color",
+          "default": "#20262a",
+          "label": "Polypropylene filler cap"
         },
         {
           "name": "structuralSteelColor",
           "type": "color",
           "default": "#89969a",
-          "label": "Exposed structural steel"
+          "label": "Galvanised skid and valve steel"
         }
       ],
       "presets": {
-        "weathered": {
-          "equipmentPaintColor": "#a87b36",
-          "structuralSteelColor": "#716b61"
+        "siteBlue": {
+          "tankPolyethyleneColor": "#3f7fb5",
+          "polypropyleneCapColor": "#1d2327",
+          "structuralSteelColor": "#7d8b90"
         },
-        "highVisibility": {
-          "equipmentPaintColor": "#f06b26",
-          "structuralSteelColor": "#c1c7c2"
+        "weatheredPolyethylene": {
+          "tankPolyethyleneColor": "#cfd6d2",
+          "polypropyleneCapColor": "#2b2d2c",
+          "structuralSteelColor": "#716b61"
         }
       },
       "stats": {
-        "triangles": 136,
+        "triangles": 180,
         "sizeM": [
           0.9024,
-          1.075,
+          1.078,
           0.6536
         ],
         "minUpM": 0,
@@ -66398,24 +66447,32 @@
       },
       "palette": [
         {
-          "name": "equipmentPaintColor",
-          "color": "#e1a31b",
-          "parts": [
-            "skid-base",
-            "tank-body",
-            "filler-neck",
-            "tank-skid--1",
-            "tank-skid-1"
-          ],
-          "param": "equipmentPaintColor"
-        },
-        {
           "name": "structuralSteelColor",
           "color": "#89969a",
           "parts": [
-            "outlet-valve"
+            "skid-base",
+            "outlet-valve",
+            "tank-skid--1",
+            "tank-skid-1"
           ],
           "param": "structuralSteelColor"
+        },
+        {
+          "name": "tankPolyethyleneColor",
+          "color": "#e7ecee",
+          "parts": [
+            "tank-body",
+            "filler-neck"
+          ],
+          "param": "tankPolyethyleneColor"
+        },
+        {
+          "name": "polypropyleneCapColor",
+          "color": "#20262a",
+          "parts": [
+            "filler-cap"
+          ],
+          "param": "polypropyleneCapColor"
         }
       ]
     },
@@ -113668,7 +113725,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/garden/garden-pinwheel.kcad.ts",
       "preview": "/assets/garden-garden-pinwheel.png",
-      "sourceSha256": "1e36c658f966deb535591c6d317722f236a7e6e5938fdd2d306c0655c0052435",
+      "sourceSha256": "d6dc1a7261634ed5e93a94b9add4ad9efe65df7d99ba9e4e0dade5d551ee73aa",
       "triangleBudget": 220,
       "params": [
         {
@@ -113712,9 +113769,9 @@
       "stats": {
         "triangles": 214,
         "sizeM": [
-          0.300387,
-          1.072,
-          0.282843
+          0.345,
+          1.1825,
+          0.11807
         ],
         "minUpM": 0,
         "materials": 1
@@ -114533,7 +114590,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/garden/oscillating-sprinkler.kcad.ts",
       "preview": "/assets/garden-oscillating-sprinkler.png",
-      "sourceSha256": "28809a595617689b7c4517cc28139b2aae08e599aba2c9f95a652633acdb94fb",
+      "sourceSha256": "774041e31ab3b4b59548989cc8a4841f9371ee7a1692bc1247365de27aeeab8b",
       "triangleBudget": 300,
       "params": [
         {
@@ -140822,7 +140879,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/air-compressor.kcad.ts",
       "preview": "/assets/industrial-plant-air-compressor.png",
-      "sourceSha256": "552252cf26ea0ffcf5ca21654da2544a24481fdaf229ea733c61477b0d8bd098",
+      "sourceSha256": "bbd49e69499f424cd86277a19deb8adcc87be933f2bf3e91c67ad925c39f1df5",
       "triangleBudget": 5200,
       "params": [
         {
@@ -140929,6 +140986,15 @@
             "drive-deck",
             "motor-body",
             "motor-terminal-box",
+            "motor-cooling-fin-0",
+            "motor-cooling-fin-1",
+            "motor-cooling-fin-2",
+            "motor-cooling-fin-3",
+            "motor-cooling-fin-4",
+            "motor-cooling-fin-5",
+            "motor-cooling-fin-6",
+            "motor-cooling-fin-7",
+            "motor-cooling-fin-8",
             "belt-guard-open-frame",
             "pressure-switch",
             "relief-cap"
@@ -140961,15 +141027,6 @@
             "receiver-drain",
             "motor-mount-left",
             "motor-mount-right",
-            "motor-cooling-fin-0",
-            "motor-cooling-fin-1",
-            "motor-cooling-fin-2",
-            "motor-cooling-fin-3",
-            "motor-cooling-fin-4",
-            "motor-cooling-fin-5",
-            "motor-cooling-fin-6",
-            "motor-cooling-fin-7",
-            "motor-cooling-fin-8",
             "head-bolt-0--28",
             "head-bolt-0-28",
             "head-bolt-1--28",
@@ -141875,7 +141932,7 @@
       "id": "bulk-loading-spout",
       "kit": "industrial-plant",
       "title": "Bulk loading spout",
-      "description": "Bulk loading spout with a telescoping-looking outlet, overhead frame and dust skirt. Controls: overall scale, steel, safety paint.",
+      "description": "Bulk loading spout with a telescoping-looking outlet, overhead frame and a flexible rubber dust skirt clamped around the outlet. Controls: overall scale, steel, safety paint, dust skirt rubber.",
       "category": "structure",
       "origin": "base",
       "tags": [
@@ -141894,7 +141951,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/bulk-loading-spout.kcad.ts",
       "preview": "/assets/industrial-plant-bulk-loading-spout.png",
-      "sourceSha256": "6ce898ac634e944fa38094e9d3c9397a2bdc08609ff165b4da3b4a2b5da10bb2",
+      "sourceSha256": "035167bbe97b0cf4607d6e5fe2fa5be230962f751394f2d52fd3a5f276db8e31",
       "triangleBudget": 1400,
       "params": [
         {
@@ -141917,23 +141974,31 @@
           "type": "color",
           "default": "#e0aa49",
           "label": "Safety paint"
+        },
+        {
+          "name": "dustSkirt",
+          "type": "color",
+          "default": "#2b3032",
+          "label": "Dust skirt rubber"
         }
       ],
       "presets": {
         "weathered": {
           "steel": "#575851",
-          "safetyPaint": "#9e722f"
+          "safetyPaint": "#9e722f",
+          "dustSkirt": "#34322e"
         },
         "highVisibility": {
-          "safetyPaint": "#f5c640"
+          "safetyPaint": "#f5c640",
+          "dustSkirt": "#24282a"
         }
       },
       "stats": {
-        "triangles": 224,
+        "triangles": 612,
         "sizeM": [
           0.612,
           0.8342,
-          0.2712
+          0.279
         ],
         "minUpM": 0,
         "materials": 1
@@ -141945,7 +142010,6 @@
           "parts": [
             "support-beam",
             "fixed-chute",
-            "dust-skirt",
             "cross-brace"
           ],
           "param": "safetyPaint"
@@ -141957,9 +142021,18 @@
             "frame-post-left",
             "frame-post-right",
             "telescoping-tube",
+            "dust-skirt-clamp",
             "hoist-motor"
           ],
           "param": "steel"
+        },
+        {
+          "name": "dustSkirt",
+          "color": "#2b3032",
+          "parts": [
+            "dust-skirt"
+          ],
+          "param": "dustSkirt"
         }
       ]
     },
@@ -142163,7 +142236,7 @@
       "id": "cartridge-filter-housing",
       "kit": "industrial-plant",
       "title": "Cartridge filter housing",
-      "description": "Vertical cartridge-filter vessel with a quick-access lid, inlet and outlet pipes and a drain. Controls: overall scale, steel, safety paint.",
+      "description": "Vertical cartridge-filter vessel with a quick-access lid, inlet and outlet pipes, a bottom drain and a lid davit. Controls: overall scale, steel, safety paint.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -142182,7 +142255,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/cartridge-filter-housing.kcad.ts",
       "preview": "/assets/industrial-plant-cartridge-filter-housing.png",
-      "sourceSha256": "1c0544de2963eb26593cafdc1f6cf545c811369bdad3da3878aed92dc55c6bde",
+      "sourceSha256": "28a670d4477f0c9639864d707b2d1ddba55a3265a5ada15044a56aeeb7906447",
       "triangleBudget": 1400,
       "params": [
         {
@@ -142217,11 +142290,11 @@
         }
       },
       "stats": {
-        "triangles": 476,
+        "triangles": 616,
         "sizeM": [
           0.4584,
-          0.71,
-          0.4028
+          0.77,
+          0.4474
         ],
         "minUpM": 0,
         "materials": 1
@@ -142238,13 +142311,13 @@
             "foot-1",
             "foot-2",
             "side-nozzle",
+            "drain-pipe",
+            "drain-run",
             "side-flange",
-            "ladder-rung-0",
-            "ladder-rung-1",
-            "ladder-rung-2",
-            "ladder-rung-3",
-            "ladder-rung-4",
-            "ladder-rung-5"
+            "davit-bracket-0",
+            "davit-bracket-1",
+            "davit-hook",
+            "lid-lug"
           ],
           "param": "steel"
         },
@@ -142257,8 +142330,9 @@
             "support-leg-0",
             "support-leg-1",
             "support-leg-2",
-            "ladder-left-rail",
-            "ladder-right-rail"
+            "drain-valve",
+            "davit-post",
+            "davit-arm"
           ],
           "param": "safetyPaint"
         }
@@ -142268,7 +142342,7 @@
       "id": "centrifugal-chiller",
       "kit": "industrial-plant",
       "title": "Centrifugal chiller",
-      "description": "Water-cooled chiller package with two dished shell-and-tube vessels, a centrifugal compressor and drive motor, connecting pipework, a controls cabinet and a supported skid. The compact/large shell choice changes vessel and frame geometry. Material controls separate shell steel, frame steel, compressor paint and pipework; plant, weathered, highVisibility and stainless presets.",
+      "description": "Water-cooled chiller package with two dished shell-and-tube vessels, a centrifugal compressor and drive motor, connecting pipework, a controls cabinet and a supported skid. The compact/large shell choice changes vessel and frame geometry. Material controls separate shell steel, frame steel, compressor paint and pipework, with dark rubber isolation pads; plant, weathered, highVisibility and stainless presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -142289,7 +142363,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/centrifugal-chiller.kcad.ts",
       "preview": "/assets/industrial-plant-centrifugal-chiller.png",
-      "sourceSha256": "1e82843bd7b3654da2aa09cd0e919c0a4715778d9331a1c138e584dde8f5dd50",
+      "sourceSha256": "e3a1a25556794817d8854c34571066a91b38f48cd7574804a3b1c20d60849fe6",
       "triangleBudget": 4500,
       "params": [
         {
@@ -142410,19 +142484,14 @@
           "param": "frameSteel"
         },
         {
-          "name": "compressorPaint",
-          "color": "#3f6b53",
+          "name": "isolation-pad-m383p8-m205",
+          "color": "#2b3030",
           "parts": [
             "isolation-pad-m383p8-m205",
             "isolation-pad-m383p8-205",
             "isolation-pad-383p8-m205",
-            "isolation-pad-383p8-205",
-            "compressor-volute",
-            "drive-motor-frame",
-            "motor-terminal-box",
-            "controls-cabinet"
-          ],
-          "param": "compressorPaint"
+            "isolation-pad-383p8-205"
+          ]
         },
         {
           "name": "shellSteel",
@@ -142467,6 +142536,17 @@
             "cabinet-handle"
           ],
           "param": "pipework"
+        },
+        {
+          "name": "compressorPaint",
+          "color": "#3f6b53",
+          "parts": [
+            "compressor-volute",
+            "drive-motor-frame",
+            "motor-terminal-box",
+            "controls-cabinet"
+          ],
+          "param": "compressorPaint"
         },
         {
           "name": "display-screen",
@@ -142741,7 +142821,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/chemical-metering-skid.kcad.ts",
       "preview": "/assets/industrial-plant-chemical-metering-skid.png",
-      "sourceSha256": "72971f4eaef796fb75d6d2e0948dfbb61efbbe778153ba63f5a45aaaa4b56941",
+      "sourceSha256": "783704ed6d1ce719f08e39c7a3a25f66b1a8ab5c6cde93f103f29e634023ab67",
       "triangleBudget": 1400,
       "params": [
         {
@@ -142950,7 +143030,7 @@
       "id": "cyclone-separator",
       "kit": "industrial-plant",
       "title": "Cyclone separator",
-      "description": "Cyclone separator with a tangential inlet, tall outlet stack and a segmented dust hopper. Controls: overall scale, steel, safety paint.",
+      "description": "Cyclone separator with an open rectangular tangential inlet, a central outlet tube that extends into the chamber, and an open tapered dust discharge. Controls: overall scale, steel, safety paint.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -142969,7 +143049,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/cyclone-separator.kcad.ts",
       "preview": "/assets/industrial-plant-cyclone-separator.png",
-      "sourceSha256": "2d56c44b7a373ff786e38fa7559a331f5c444b20eced425b7a6f91aafb6c3e34",
+      "sourceSha256": "bc377ce996a40bbc58a740a397327ce093fd7f5468d8796c13c712e2ae0f6ed8",
       "triangleBudget": 1400,
       "params": [
         {
@@ -143004,9 +143084,9 @@
         }
       },
       "stats": {
-        "triangles": 388,
+        "triangles": 608,
         "sizeM": [
-          0.6437,
+          0.671,
           1.066,
           0.54
         ],
@@ -143018,16 +143098,12 @@
           "name": "steel",
           "color": "#707e83",
           "parts": [
-            "barrel",
-            "cone-step-0",
-            "cone-step-1",
-            "cone-step-2",
-            "cone-step-3",
+            "vessel-and-inlet",
+            "roof",
             "outlet-stack",
-            "tangential-inlet",
             "leg-0",
-            "leg-1",
-            "leg-2"
+            "leg-120",
+            "leg-240"
           ],
           "param": "steel"
         },
@@ -143035,7 +143111,7 @@
           "name": "safetyPaint",
           "color": "#e0a648",
           "parts": [
-            "upper-rim"
+            "roof-flange"
           ],
           "param": "safetyPaint"
         }
@@ -143517,7 +143593,7 @@
       "id": "electric-chain-hoist",
       "kit": "industrial-plant",
       "title": "Electric chain hoist",
-      "description": "Compact electric chain hoist with a trolley, chain fall, hook block and suspension eye. Controls: overall scale, steel, safety paint.",
+      "description": "Compact electric chain hoist with trolley, six visible alternating load-chain links along the near side, hook block, open-throat load hook and suspension eye. Controls: overall scale, structural steel, safety paint and nickel-plated load chain.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -143536,8 +143612,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/electric-chain-hoist.kcad.ts",
       "preview": "/assets/industrial-plant-electric-chain-hoist.png",
-      "sourceSha256": "4ae8b76625bb8e948b72e30b79dc0b6c24f1f83b5fbba83727b482462f923c78",
-      "triangleBudget": 1400,
+      "sourceSha256": "299b7149161e7962aa26389318f9aaca21a91e8ec3cf657d2734712fedfd9a7c",
+      "triangleBudget": 1800,
       "params": [
         {
           "name": "scale",
@@ -143559,19 +143635,27 @@
           "type": "color",
           "default": "#e8a93e",
           "label": "Safety paint"
+        },
+        {
+          "name": "loadChain",
+          "type": "color",
+          "default": "#b7c2c8",
+          "label": "Nickel-plated load chain"
         }
       ],
       "presets": {
         "weathered": {
           "steel": "#575851",
-          "safetyPaint": "#9e722f"
+          "safetyPaint": "#9e722f",
+          "loadChain": "#6a7479"
         },
         "highVisibility": {
-          "safetyPaint": "#f5c640"
+          "safetyPaint": "#f5c640",
+          "loadChain": "#e2e9ec"
         }
       },
       "stats": {
-        "triangles": 192,
+        "triangles": 1376,
         "sizeM": [
           0.448,
           0.441,
@@ -143588,7 +143672,6 @@
             "hoist-case",
             "trolley-wheel--1",
             "trolley-wheel-1",
-            "chain",
             "hook-block",
             "suspension-eye"
           ],
@@ -143599,9 +143682,22 @@
           "color": "#e8a93e",
           "parts": [
             "trolley-plate",
-            "hook-tip"
+            "load-hook"
           ],
           "param": "safetyPaint"
+        },
+        {
+          "name": "loadChain",
+          "color": "#b7c2c8",
+          "parts": [
+            "chain-link-01",
+            "chain-link-02",
+            "chain-link-03",
+            "chain-link-04",
+            "chain-link-05",
+            "chain-link-06"
+          ],
+          "param": "loadChain"
         }
       ]
     },
@@ -143716,7 +143812,7 @@
       "id": "electrical-control-cabinet",
       "kit": "industrial-plant",
       "title": "Electrical control cabinet",
-      "description": "Floor-standing control cabinet with twin doors, vent slots, indicator lamps and a plinth. Controls: overall scale, steel, safety paint, gauge glass.",
+      "description": "Floor-standing control cabinet with twin doors, vent details, front-facing indicator lenses and a plinth. Controls: overall scale, steel, safety paint, display and indicator glass.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -143735,7 +143831,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/electrical-control-cabinet.kcad.ts",
       "preview": "/assets/industrial-plant-electrical-control-cabinet.png",
-      "sourceSha256": "801c352d1d34fb4fe314f3d92409341ec53d78b5ac915be6972ab51ed4f81e5c",
+      "sourceSha256": "03be8a404306faa85ed201276fabfac72285b978f7af7b04497869404d0976a6",
       "triangleBudget": 1400,
       "params": [
         {
@@ -143763,7 +143859,7 @@
           "name": "gaugeGlass",
           "type": "color",
           "default": "#91c6c8",
-          "label": "Gauge glass"
+          "label": "Display and indicator glass"
         }
       ],
       "presets": {
@@ -143777,11 +143873,11 @@
         }
       },
       "stats": {
-        "triangles": 264,
+        "triangles": 396,
         "sizeM": [
           0.473,
           0.768,
-          0.2673
+          0.2653
         ],
         "minUpM": 0,
         "materials": 1
@@ -143808,9 +143904,9 @@
             "handle-0",
             "door-1",
             "handle-1",
-            "indicator-0",
-            "indicator-1",
-            "indicator-2"
+            "indicator-bezel-0",
+            "indicator-bezel-1",
+            "indicator-bezel-2"
           ],
           "param": "steel"
         },
@@ -143818,7 +143914,10 @@
           "name": "gaugeGlass",
           "color": "#91c6c8",
           "parts": [
-            "display"
+            "display",
+            "indicator-lens-0",
+            "indicator-lens-1",
+            "indicator-lens-2"
           ],
           "param": "gaugeGlass"
         }
@@ -143947,7 +144046,7 @@
       "id": "flare-stack",
       "kit": "industrial-plant",
       "title": "Flare stack",
-      "description": "Braced flare stack with a service platform, ignition head and raised support frame. Controls: overall scale, steel, safety paint.",
+      "description": "Braced elevated flare stack with a flare tip, three pilot burners, side flare header inlet and a guarded service platform reached by a stack-mounted ladder. Controls: overall scale, steel, safety paint, concrete, flare tip.",
       "category": "structure",
       "origin": "base",
       "tags": [
@@ -143966,8 +144065,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/flare-stack.kcad.ts",
       "preview": "/assets/industrial-plant-flare-stack.png",
-      "sourceSha256": "7c2cdf65d74072ecbd8bf3501a6e08e8c96e1996ec8f569b2aaed8fe43db08ad",
-      "triangleBudget": 1400,
+      "sourceSha256": "30a95f369cb75358cfebe83e590a233c4be55ba56072284f89fe23a411a3e156",
+      "triangleBudget": 2400,
       "params": [
         {
           "name": "scale",
@@ -143989,62 +144088,98 @@
           "type": "color",
           "default": "#e7ac45",
           "label": "Safety paint"
+        },
+        {
+          "name": "concrete",
+          "type": "color",
+          "default": "#a8a59c",
+          "label": "Concrete plinth"
+        },
+        {
+          "name": "flareTip",
+          "type": "color",
+          "default": "#463a33",
+          "label": "Heat-darkened flare tip"
         }
       ],
       "presets": {
         "weathered": {
           "steel": "#575851",
-          "safetyPaint": "#9e722f"
+          "safetyPaint": "#9e722f",
+          "concrete": "#8a857a",
+          "flareTip": "#2c2420"
         },
         "highVisibility": {
           "safetyPaint": "#f5c640"
         }
       },
       "stats": {
-        "triangles": 380,
+        "triangles": 1964,
         "sizeM": [
-          0.56,
-          1.346,
-          0.56
+          0.47,
+          1.364,
+          0.42
         ],
         "minUpM": 0,
         "materials": 1
       },
       "palette": [
         {
-          "name": "safetyPaint",
-          "color": "#e7ac45",
+          "name": "concrete",
+          "color": "#a8a59c",
           "parts": [
-            "foundation",
-            "top-burner",
-            "platform-deck",
-            "brace-0",
-            "brace-1",
-            "brace-2",
-            "brace-3",
-            "ladder-rung-0",
-            "ladder-rung-1",
-            "ladder-rung-2",
-            "ladder-rung-3",
-            "ladder-rung-4",
-            "ladder-rung-5",
-            "ladder-rung-6",
-            "ladder-rung-7",
-            "ladder-rung-8"
+            "foundation"
           ],
-          "param": "safetyPaint"
+          "param": "concrete"
         },
         {
           "name": "steel",
           "color": "#697982",
           "parts": [
+            "base-plate",
             "stack",
-            "tip",
-            "platform-rail-back",
-            "ladder-rail-left",
-            "ladder-rail-right"
+            "inlet-header",
+            "inlet-flange",
+            "inlet-stand",
+            "pilot-line-0",
+            "pilot-nozzle-0",
+            "pilot-line-1",
+            "pilot-nozzle-1",
+            "pilot-line-2",
+            "pilot-nozzle-2",
+            "platform-deck",
+            "deck-knee-0",
+            "deck-knee-1",
+            "deck-knee-2",
+            "deck-knee-3",
+            "ladder-bracket-0",
+            "ladder-bracket-1",
+            "ladder-bracket-2"
           ],
           "param": "steel"
+        },
+        {
+          "name": "safetyPaint",
+          "color": "#e7ac45",
+          "parts": [
+            "brace-0",
+            "brace-1",
+            "brace-2",
+            "brace-3",
+            "guardrail",
+            "ladder"
+          ],
+          "param": "safetyPaint"
+        },
+        {
+          "name": "flareTip",
+          "color": "#463a33",
+          "parts": [
+            "tip-reducer",
+            "tip",
+            "tip-windshield"
+          ],
+          "param": "flareTip"
         }
       ]
     },
@@ -144052,7 +144187,7 @@
       "id": "forklift-truck",
       "kit": "industrial-plant",
       "title": "Forklift truck",
-      "description": "Counterbalance LPG forklift at about real size: rounded cast counterweight over steer wheels, drive tyres, two-stage mast with lift and tilt cylinders, fork carriage with load backrest and L-shaped tines, overhead guard with slatted roof and beacon, seat, steering column, step pods and a strapped LPG bottle. Material controls: body paint, mast and guard steel, tyres and seat, bottle and fittings; weathered, highVisibility and electric-blue presets.",
+      "description": "Counterbalance LPG forklift at about real size: rounded cast counterweight over steer wheels, drive tyres, two-stage mast with lift and tilt cylinders, fork carriage with load backrest and L-shaped tines, overhead guard with slatted roof and beacon, vinyl seat, steering column, step pods and a strapped silver LPG bottle. Material controls: body paint, frame steel, rubber tyres and floor mat, vinyl seat upholstery; weathered, highVisibility and electric-blue presets.",
       "category": "vehicle",
       "origin": "base",
       "tags": [
@@ -144076,7 +144211,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/forklift-truck.kcad.ts",
       "preview": "/assets/industrial-plant-forklift-truck.png",
-      "sourceSha256": "2b3513bf26b526d5f017469e6d1cf6013e9f063a60e8b866df502277bc22ebfe",
+      "sourceSha256": "59578a235e3d20263a9166c172959f4d1a07bf1e4537b898e54b428c3e85e130",
       "triangleBudget": 5000,
       "params": [
         {
@@ -144095,39 +144230,42 @@
           "label": "Body and counterweight paint"
         },
         {
-          "name": "frame",
+          "name": "frameSteel",
           "type": "color",
           "default": "#2c3135",
-          "label": "Mast, guard and forks steel"
+          "label": "Mast, guard, forks and frame steel"
         },
         {
           "name": "rubber",
           "type": "color",
           "default": "#1c1e20",
-          "label": "Tyres, seat and floor mat"
+          "label": "Tyres, floor mat and control grips"
         },
         {
-          "name": "fittings",
+          "name": "seatVinyl",
           "type": "color",
-          "default": "#c9ccc8",
-          "label": "LPG bottle, hubs and chains"
+          "default": "#3e4144",
+          "label": "Vinyl seat upholstery"
         }
       ],
       "presets": {
         "weathered": {
           "body": "#a87b2c",
-          "frame": "#3b3a36",
+          "frameSteel": "#3b3a36",
           "rubber": "#2a2a28",
-          "fittings": "#9a9688"
+          "seatVinyl": "#51473d"
         },
         "highVisibility": {
           "body": "#f5c640",
-          "frame": "#1f2326"
+          "frameSteel": "#1f2326",
+          "rubber": "#202426",
+          "seatVinyl": "#353a3e"
         },
         "electric-blue": {
           "body": "#2a5f9e",
-          "frame": "#2b2f33",
-          "fittings": "#e8e8e2"
+          "frameSteel": "#2b2f33",
+          "rubber": "#202426",
+          "seatVinyl": "#344050"
         }
       },
       "stats": {
@@ -144150,8 +144288,6 @@
             "drive-1-tyre",
             "steer-1-tyre",
             "floor-plate",
-            "seat-cushion",
-            "seat-back",
             "steering-wheel",
             "steering-knob",
             "lever-knob-0",
@@ -144161,7 +144297,7 @@
           "param": "rubber"
         },
         {
-          "name": "fittings",
+          "name": "drive--1-rim",
           "color": "#c9ccc8",
           "parts": [
             "drive--1-rim",
@@ -144177,11 +144313,10 @@
             "tilt-rod-1",
             "lift-chain-1",
             "lift-ram"
-          ],
-          "param": "fittings"
+          ]
         },
         {
-          "name": "frame",
+          "name": "frameSteel",
           "color": "#2c3135",
           "parts": [
             "drive--1-hub",
@@ -144246,7 +144381,7 @@
             "fork-1",
             "fork-hook-1"
           ],
-          "param": "frame"
+          "param": "frameSteel"
         },
         {
           "name": "body",
@@ -144270,6 +144405,15 @@
             "tail-lamp--1",
             "tail-lamp-1"
           ]
+        },
+        {
+          "name": "seatVinyl",
+          "color": "#3e4144",
+          "parts": [
+            "seat-cushion",
+            "seat-back"
+          ],
+          "param": "seatVinyl"
         },
         {
           "name": "beacon",
@@ -144514,7 +144658,7 @@
       "id": "horizontal-pressure-vessel",
       "kit": "industrial-plant",
       "title": "Horizontal pressure vessel",
-      "description": "Horizontal pressure vessel on saddle supports with end flanges, top nozzles and a service gauge. Controls: overall scale, steel, safety paint, gauge glass.",
+      "description": "Horizontal pressure vessel on saddle supports with end flanges, top nozzles and an externally mounted dial gauge with a steel case, light dial and glass rim. Controls: overall scale, vessel steel, safety paint, gauge case and gauge glass.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -144533,7 +144677,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/horizontal-pressure-vessel.kcad.ts",
       "preview": "/assets/industrial-plant-horizontal-pressure-vessel.png",
-      "sourceSha256": "8768e86ed5abd8c79f9d3e37f1ac588bf59c55c206358c41e61ad58b91ea0fe1",
+      "sourceSha256": "de62c8a0ff2c6db057008b98739ed0273f06e022ebf62c66628afef10a244cf8",
       "triangleBudget": 1400,
       "params": [
         {
@@ -144558,24 +144702,32 @@
           "label": "Safety paint"
         },
         {
+          "name": "gaugeCase",
+          "type": "color",
+          "default": "#68747a",
+          "label": "Gauge case steel"
+        },
+        {
           "name": "gaugeGlass",
           "type": "color",
           "default": "#91c6c8",
-          "label": "Gauge glass"
+          "label": "Gauge glass rim"
         }
       ],
       "presets": {
         "weathered": {
           "steel": "#575851",
           "safetyPaint": "#9e722f",
+          "gaugeCase": "#555b5e",
           "gaugeGlass": "#78989b"
         },
         "highVisibility": {
-          "safetyPaint": "#f5c640"
+          "safetyPaint": "#f5c640",
+          "gaugeCase": "#c0c6c7"
         }
       },
       "stats": {
-        "triangles": 468,
+        "triangles": 742,
         "sizeM": [
           1.094,
           0.6435,
@@ -144597,7 +144749,8 @@
             "top-port-0",
             "port-flange-0",
             "top-port-1",
-            "port-flange-1"
+            "port-flange-1",
+            "gauge-stem"
           ],
           "param": "steel"
         },
@@ -144614,12 +144767,35 @@
           "param": "safetyPaint"
         },
         {
+          "name": "gaugeCase",
+          "color": "#68747a",
+          "parts": [
+            "pressure-gauge-case",
+            "pressure-gauge-hub"
+          ],
+          "param": "gaugeCase"
+        },
+        {
+          "name": "pressure-gauge-dial",
+          "color": "#f2f1ea",
+          "parts": [
+            "pressure-gauge-dial"
+          ]
+        },
+        {
           "name": "gaugeGlass",
           "color": "#91c6c8",
           "parts": [
-            "pressure-gauge"
+            "pressure-gauge-glass-rim"
           ],
           "param": "gaugeGlass"
+        },
+        {
+          "name": "pressure-gauge-needle",
+          "color": "#bd4738",
+          "parts": [
+            "pressure-gauge-needle"
+          ]
         }
       ]
     },
@@ -144886,7 +145062,7 @@
       "id": "industrial-stair-tower",
       "kit": "industrial-plant",
       "title": "Industrial stair tower",
-      "description": "Compact industrial stair tower with two landings, open treads, guard rails and cross braces. Controls: overall scale, steel, safety paint.",
+      "description": "Switchback stair tower on four braced corner posts: two flights of open grating treads on plate stringers climb from grade to a mid landing and back to a top landing, with handrails on both sides of each flight and guardrails round both landings. Controls: overall scale, steel, grating, safety paint.",
       "category": "structure",
       "origin": "base",
       "tags": [
@@ -144905,8 +145081,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/industrial-stair-tower.kcad.ts",
       "preview": "/assets/industrial-plant-industrial-stair-tower.png",
-      "sourceSha256": "4296b36437fa31c95ec7895d1e200f4e71424c15c5805f8454a53b7f50d8c85a",
-      "triangleBudget": 1400,
+      "sourceSha256": "e12dea87830fe1817c06944fc7b1510206b4816bb5bed1769a27944e7fd5ca60",
+      "triangleBudget": 1800,
       "params": [
         {
           "name": "scale",
@@ -144924,6 +145100,12 @@
           "label": "Structural steel"
         },
         {
+          "name": "grating",
+          "type": "color",
+          "default": "#a9b0b2",
+          "label": "Galvanized grating"
+        },
+        {
           "name": "safetyPaint",
           "type": "color",
           "default": "#dfa747",
@@ -144933,6 +145115,7 @@
       "presets": {
         "weathered": {
           "steel": "#575851",
+          "grating": "#7d7f78",
           "safetyPaint": "#9e722f"
         },
         "highVisibility": {
@@ -144940,11 +145123,11 @@
         }
       },
       "stats": {
-        "triangles": 192,
+        "triangles": 1352,
         "sizeM": [
-          0.42,
-          0.92,
-          0.5828
+          0.49,
+          1.1,
+          0.78
         ],
         "minUpM": 0,
         "materials": 1
@@ -144954,29 +145137,71 @@
           "name": "steel",
           "color": "#738087",
           "parts": [
-            "tower-post--1",
-            "tower-post-1",
-            "stair-stringer-left",
-            "stair-stringer-right",
-            "upper-guard--1",
-            "upper-guard-1"
+            "post-0",
+            "base-plate-0",
+            "post-1",
+            "base-plate-1",
+            "post-2",
+            "base-plate-2",
+            "post-3",
+            "base-plate-3",
+            "girt-0-0",
+            "girt-0-1",
+            "side-brace-0-0",
+            "side-brace-0-1",
+            "girt-1-0",
+            "girt-1-1",
+            "side-brace-1-0",
+            "side-brace-1-1",
+            "end-brace",
+            "mid-front-beam",
+            "mid-rear-beam",
+            "top-front-beam",
+            "top-rear-beam",
+            "stringer-a-0",
+            "stringer-a-1",
+            "stringer-b-0",
+            "stringer-b-1"
           ],
           "param": "steel"
+        },
+        {
+          "name": "grating",
+          "color": "#a9b0b2",
+          "parts": [
+            "mid-landing",
+            "top-landing",
+            "tread-a-1",
+            "tread-a-2",
+            "tread-a-3",
+            "tread-a-4",
+            "tread-a-5",
+            "tread-a-6",
+            "tread-a-7",
+            "tread-b-1",
+            "tread-b-2",
+            "tread-b-3",
+            "tread-b-4",
+            "tread-b-5",
+            "tread-b-6",
+            "tread-b-7"
+          ],
+          "param": "grating"
         },
         {
           "name": "safetyPaint",
           "color": "#dfa747",
           "parts": [
-            "lower-landing",
-            "upper-landing",
-            "tread-0",
-            "tread-1",
-            "tread-2",
-            "tread-3",
-            "tread-4",
-            "tread-5",
-            "tread-6",
-            "cross-brace"
+            "handrail-a-0",
+            "handrail-a-1",
+            "handrail-b-0",
+            "handrail-b-1",
+            "mid-guard-rear",
+            "mid-guard-0",
+            "mid-guard-1",
+            "top-guard-rear",
+            "top-guard-0",
+            "top-guard-1"
           ],
           "param": "safetyPaint"
         }
@@ -145217,7 +145442,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/inline-flow-meter.kcad.ts",
       "preview": "/assets/industrial-plant-inline-flow-meter.png",
-      "sourceSha256": "df4482742120e34e45f69c56077655515eb91b0b4f7dcb56ed059ffd3cd6d8fc",
+      "sourceSha256": "c2d8579fdf4e44501759a4fa79afe5c6d3452434901cd067a28193c41726edaa",
       "triangleBudget": 1400,
       "params": [
         {
@@ -145259,7 +145484,7 @@
         }
       },
       "stats": {
-        "triangles": 212,
+        "triangles": 244,
         "sizeM": [
           0.52,
           0.325,
@@ -146045,7 +146270,7 @@
       "id": "palletizer-robot-cell",
       "kit": "industrial-plant",
       "title": "Palletizer robot cell",
-      "description": "Palletizing robot cell with a concrete floor slab, six-axis arm, pallet table, access gate and safety fence. Controls: overall scale, concrete, steel, safety paint.",
+      "description": "Compact guarded palletizing cell with an articulated robot, roller infeed, a carton-loaded timber pallet, mesh fencing and an access gate. Controls: overall scale, concrete, structural steel, safety paint, cartons; weathered and highVisibility presets.",
       "category": "structure",
       "origin": "base",
       "tags": [
@@ -146064,8 +146289,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/palletizer-robot-cell.kcad.ts",
       "preview": "/assets/industrial-plant-palletizer-robot-cell.png",
-      "sourceSha256": "ed5a1f70836696f10ca7dbcf936e3e5dfc298fd8f874f9e73792ff0b28091c1b",
-      "triangleBudget": 1400,
+      "sourceSha256": "49cc057b831b1017f094990458ea7d62f284729b21cdc0c290f05d8255fe42c8",
+      "triangleBudget": 12000,
       "params": [
         {
           "name": "scale",
@@ -146077,10 +146302,16 @@
           "step": 0.05
         },
         {
+          "name": "concrete",
+          "type": "color",
+          "default": "#8a8e89",
+          "label": "Concrete floor"
+        },
+        {
           "name": "steel",
           "type": "color",
-          "default": "#6b7d84",
-          "label": "Structural steel"
+          "default": "#53636a",
+          "label": "Structural and roller steel"
         },
         {
           "name": "safetyPaint",
@@ -146089,29 +146320,32 @@
           "label": "Safety paint"
         },
         {
-          "name": "concrete",
+          "name": "carton",
           "type": "color",
-          "default": "#8a8e89",
-          "label": "Concrete floor"
+          "default": "#b47a4e",
+          "label": "Corrugated cartons"
         }
       ],
       "presets": {
         "weathered": {
           "concrete": "#777a75",
           "steel": "#575851",
-          "safetyPaint": "#9e722f"
+          "safetyPaint": "#9e722f",
+          "carton": "#805239"
         },
         "highVisibility": {
           "concrete": "#b5b8b3",
-          "safetyPaint": "#f5c640"
+          "steel": "#4b565a",
+          "safetyPaint": "#f5c640",
+          "carton": "#c58a55"
         }
       },
       "stats": {
-        "triangles": 254,
+        "triangles": 7777,
         "sizeM": [
-          0.957105,
-          0.7546,
-          0.74
+          4.2,
+          1.9,
+          3.9
         ],
         "minUpM": 0,
         "materials": 1
@@ -146126,30 +146360,90 @@
           "param": "concrete"
         },
         {
-          "name": "steel",
-          "color": "#6b7d84",
+          "name": "safetyPaint",
+          "color": "#e9a43b",
           "parts": [
-            "pallet-table",
-            "fence-panel--1",
-            "fence-panel-1",
-            "robot-waist",
-            "elbow-joint",
-            "gripper"
+            "safety-fence-frame",
+            "infeed-foot-left-1",
+            "infeed-foot-left-2",
+            "infeed-foot-left-3",
+            "infeed-foot-right-1",
+            "infeed-foot-right-2",
+            "infeed-foot-right-3",
+            "robot-arm"
+          ],
+          "param": "safetyPaint"
+        },
+        {
+          "name": "steel",
+          "color": "#53636a",
+          "parts": [
+            "rear-guard-west",
+            "rear-guard-center",
+            "rear-guard-east",
+            "rear-guard-end",
+            "entry-guard-west",
+            "access-gate",
+            "entry-guard-east",
+            "west-guard-rear",
+            "west-guard-entry",
+            "east-guard-rear",
+            "east-guard-entry",
+            "infeed-frame-left",
+            "infeed-frame-right",
+            "infeed-roller-1",
+            "infeed-roller-2",
+            "infeed-roller-3",
+            "infeed-roller-4",
+            "infeed-roller-5",
+            "infeed-roller-6",
+            "infeed-roller-7",
+            "infeed-roller-8",
+            "infeed-roller-9",
+            "infeed-roller-10",
+            "infeed-roller-11",
+            "pallet-frame",
+            "robot-base"
           ],
           "param": "steel"
         },
         {
-          "name": "safetyPaint",
-          "color": "#e9a43b",
+          "name": "carton",
+          "color": "#b47a4e",
           "parts": [
-            "fence-post--1",
-            "fence-post-1",
-            "robot-pedestal",
-            "robot-upper-arm",
-            "robot-forearm",
-            "gate-leaf"
+            "infeed-carton",
+            "pallet-carton-1-1-1",
+            "pallet-carton-1-1-2",
+            "pallet-carton-1-2-1",
+            "pallet-carton-1-2-2",
+            "pallet-carton-2-1-1",
+            "pallet-carton-2-1-2",
+            "pallet-carton-2-2-1",
+            "pallet-carton-2-2-2"
           ],
-          "param": "safetyPaint"
+          "param": "carton"
+        },
+        {
+          "name": "pallet-timber-runner-1",
+          "color": "#9d7446",
+          "parts": [
+            "pallet-timber-runner-1",
+            "pallet-timber-runner-2",
+            "pallet-timber-runner-3"
+          ]
+        },
+        {
+          "name": "pallet-timber-slat-1",
+          "color": "#b28a55",
+          "parts": [
+            "pallet-timber-slat-1",
+            "pallet-timber-slat-2",
+            "pallet-timber-slat-3",
+            "pallet-timber-slat-4",
+            "pallet-timber-slat-5",
+            "pallet-timber-slat-6",
+            "pallet-timber-slat-7"
+          ]
         }
       ]
     },
@@ -146766,7 +147060,7 @@
       "id": "process-blower",
       "kit": "industrial-plant",
       "title": "Process blower",
-      "description": "Industrial process blower with a broad intake housing, drive motor and raised discharge duct. Controls: overall scale, steel, safety paint, motor enamel.",
+      "description": "Illustrative process blower with an open intake, hollow housing, drive motor and raised discharge duct. Controls: overall scale, steel, safety paint, motor enamel.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -146785,7 +147079,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/process-blower.kcad.ts",
       "preview": "/assets/industrial-plant-process-blower.png",
-      "sourceSha256": "c79414a575c05a8465e1fb83641daf5af90c6497c77c8160965ce5c60a2ec0d2",
+      "sourceSha256": "d6a1823c93286469fc747526ce23e829f9a61acb851d741ee9d659125c0790d6",
       "triangleBudget": 1400,
       "params": [
         {
@@ -146828,7 +147122,7 @@
         }
       },
       "stats": {
-        "triangles": 292,
+        "triangles": 564,
         "sizeM": [
           0.7003,
           0.5244,
@@ -147236,7 +147530,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/rooftop-air-handler.kcad.ts",
       "preview": "/assets/industrial-plant-rooftop-air-handler.png",
-      "sourceSha256": "a73db4bb9f898f22d95aadc176db905fb48ab420f0a2c2324d3c786abc7f6361",
+      "sourceSha256": "5a0e2e9157529aae8a218b27a68b6fcfd501d1de267565a55ee9f91c5f85eb33",
       "triangleBudget": 1400,
       "params": [
         {
@@ -147278,10 +147572,10 @@
         }
       },
       "stats": {
-        "triangles": 320,
+        "triangles": 644,
         "sizeM": [
           0.84,
-          0.4097,
+          0.3378,
           0.48
         ],
         "minUpM": 0,
@@ -147308,6 +147602,21 @@
             "inspection-door-1",
             "service-section-2",
             "inspection-door-2",
+            "fan-0-hub",
+            "fan-0-blade-0",
+            "fan-0-blade-1",
+            "fan-0-blade-2",
+            "fan-0-blade-3",
+            "fan-1-hub",
+            "fan-1-blade-0",
+            "fan-1-blade-1",
+            "fan-1-blade-2",
+            "fan-1-blade-3",
+            "fan-2-hub",
+            "fan-2-blade-0",
+            "fan-2-blade-1",
+            "fan-2-blade-2",
+            "fan-2-blade-3",
             "support-foot-0",
             "support-foot-1",
             "support-foot-2",
@@ -147459,7 +147768,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/screw-conveyor.kcad.ts",
       "preview": "/assets/industrial-plant-screw-conveyor.png",
-      "sourceSha256": "cec436312de52076654e3d715ecb32eb88f64b008cdc358ee3236404fec25c15",
+      "sourceSha256": "aea430db6603fe0d0eae27b30e79005b8109294db0294304370d5dec70d15a00",
       "triangleBudget": 1400,
       "params": [
         {
@@ -147629,7 +147938,7 @@
       "id": "steam-header-manifold",
       "kit": "industrial-plant",
       "title": "Steam header manifold",
-      "description": "Steam distribution header with five branch risers, isolation wheels and a raised pressure gauge. Controls: overall scale, steel, safety paint, gauge glass.",
+      "description": "Steam distribution header seated on two steel saddles above a painted skid, with five branch risers, isolation wheels and a raised pressure gauge. Controls: overall scale, steel, safety paint, gauge glass.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -147648,7 +147957,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/steam-header-manifold.kcad.ts",
       "preview": "/assets/industrial-plant-steam-header-manifold.png",
-      "sourceSha256": "bd40a6cbfb0a7c7e9de39c78708f74f2a19b66cd1d3659eb64e7de7a9a49ef95",
+      "sourceSha256": "9434116e24b1fe768c1bf4db530810e3f03ce6521a7a83a9d355c41fd241e380",
       "triangleBudget": 1400,
       "params": [
         {
@@ -147690,7 +147999,7 @@
         }
       },
       "stats": {
-        "triangles": 980,
+        "triangles": 1124,
         "sizeM": [
           0.92,
           0.3738,
@@ -147718,6 +148027,8 @@
           "color": "#6e7d84",
           "parts": [
             "main-header",
+            "header-saddle-left",
+            "header-saddle-right",
             "branch-0",
             "branch-flange-0",
             "valve-body-0",
@@ -147864,7 +148175,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/vacuum-pump-unit.kcad.ts",
       "preview": "/assets/industrial-plant-vacuum-pump-unit.png",
-      "sourceSha256": "16e8e66be9c14280a767536e69e2a0dc38f549c09f91e8fafc972b9bdd19f261",
+      "sourceSha256": "9ba35b97eca95150b1d5d4801cf562057551a3eeb427a32f6618148b5a3f0f75",
       "triangleBudget": 1400,
       "params": [
         {
@@ -147906,7 +148217,7 @@
         }
       },
       "stats": {
-        "triangles": 336,
+        "triangles": 380,
         "sizeM": [
           0.64,
           0.3809,
@@ -147937,6 +148248,7 @@
           "parts": [
             "receiver",
             "vacuum-pump-head",
+            "pressure-gauge",
             "air-line"
           ],
           "param": "steel"
@@ -147945,7 +148257,7 @@
           "name": "gaugeGlass",
           "color": "#91c6c8",
           "parts": [
-            "pressure-gauge"
+            "pressure-gauge-lens"
           ],
           "param": "gaugeGlass"
         }
@@ -148281,7 +148593,7 @@
       "id": "vertical-storage-tank",
       "kit": "industrial-plant",
       "title": "Vertical storage tank",
-      "description": "Vertical liquid storage tank with a domed-looking roof, service ladder and foundation legs. Controls: overall scale, steel, safety paint.",
+      "description": "Vertical liquid storage tank on four legs with a cone roof and breather vent, side nozzle, shell manway, and a caged access ladder bracketed to the shell up to a guarded roof landing. Controls: overall scale, steel, safety paint.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -148300,8 +148612,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/vertical-storage-tank.kcad.ts",
       "preview": "/assets/industrial-plant-vertical-storage-tank.png",
-      "sourceSha256": "bb1de2d3c4f8e634de15b26799631064605557ccacc50b3c5928b87a52754011",
-      "triangleBudget": 1400,
+      "sourceSha256": "b3ac30bbf664d4b09696beb889ade27306675d5011073cca5fd8aeabc4e27bd7",
+      "triangleBudget": 1800,
       "params": [
         {
           "name": "scale",
@@ -148335,11 +148647,11 @@
         }
       },
       "stats": {
-        "triangles": 544,
+        "triangles": 1782,
         "sizeM": [
-          0.718,
-          1.04,
-          0.636
+          0.712,
+          1.046,
+          0.797
         ],
         "minUpM": 0,
         "materials": 1
@@ -148350,18 +148662,19 @@
           "color": "#74828a",
           "parts": [
             "shell",
-            "roof-cap",
+            "roof",
+            "roof-vent",
             "foot-0",
             "foot-1",
             "foot-2",
             "foot-3",
             "side-flange",
-            "ladder-rung-0",
-            "ladder-rung-1",
-            "ladder-rung-2",
-            "ladder-rung-3",
-            "ladder-rung-4",
-            "ladder-rung-5"
+            "manway-neck",
+            "manway-cover",
+            "ladder-bracket-0",
+            "ladder-bracket-1",
+            "ladder-bracket-2",
+            "top-landing"
           ],
           "param": "steel"
         },
@@ -148370,7 +148683,7 @@
           "color": "#e6ad4e",
           "parts": [
             "roof-lip",
-            "top-nozzle",
+            "vent-hood",
             "stiffener-0",
             "stiffener-1",
             "support-leg-0",
@@ -148378,8 +148691,10 @@
             "support-leg-2",
             "support-leg-3",
             "side-nozzle",
-            "ladder-left-rail",
-            "ladder-right-rail"
+            "ladder",
+            "ladder-cage",
+            "landing-guard-0",
+            "landing-guard-1"
           ],
           "param": "safetyPaint"
         }
@@ -148482,7 +148797,7 @@
       "id": "weigh-hopper",
       "kit": "industrial-plant",
       "title": "Weigh hopper",
-      "description": "Batch weigh hopper with a broad upper bin, load-cell supports, tapered rectangular discharge chute and outlet gate. Controls: overall scale, steel, safety paint, wear liner.",
+      "description": "Open-top batch weigh hopper with a tapered wear-lined cavity, four load-cell mounts and a closed discharge slide gate. Controls: overall scale, steel, safety paint, wear liner.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -148501,7 +148816,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/weigh-hopper.kcad.ts",
       "preview": "/assets/industrial-plant-weigh-hopper.png",
-      "sourceSha256": "1152aa7679f9a191514232a46ac0ca622de12f3dd76c1320187de18c655065de",
+      "sourceSha256": "581b860773f943feb03ad8de1cd29a000a312ce8a038eb43e3542b5abb52903c",
       "triangleBudget": 1400,
       "params": [
         {
@@ -148543,7 +148858,7 @@
         }
       },
       "stats": {
-        "triangles": 236,
+        "triangles": 612,
         "sizeM": [
           0.5616,
           0.5813,
@@ -148558,10 +148873,15 @@
           "color": "#748089",
           "parts": [
             "upper-bin",
+            "slide-gate",
             "support-leg-0",
+            "load-cell-0",
             "support-leg-1",
+            "load-cell-1",
             "support-leg-2",
-            "support-leg-3"
+            "load-cell-2",
+            "support-leg-3",
+            "load-cell-3"
           ],
           "param": "steel"
         },
@@ -148570,12 +148890,19 @@
           "color": "#e0a747",
           "parts": [
             "top-rim",
+            "gate-upper-flange",
+            "gate-lower-flange",
+            "gate-rail--1",
+            "gate-rail-1",
             "outlet",
             "foot-0",
+            "hopper-mount-0",
             "foot-1",
+            "hopper-mount-1",
             "foot-2",
+            "hopper-mount-2",
             "foot-3",
-            "slide-gate"
+            "hopper-mount-3"
           ],
           "param": "safetyPaint"
         },
@@ -168639,7 +168966,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/marine/boat-trailer.kcad.ts",
       "preview": "/assets/marine-boat-trailer.png",
-      "sourceSha256": "cc6bc0959a0a16b2a0eb2bf647b1903c71924422cc3bf00b2fd2a35a97d966f5",
+      "sourceSha256": "14325fe1c5300092598cddc7862d250e30dd56b21dd37a4d24cb5e0d74182ae2",
       "triangleBudget": 1800,
       "params": [
         {
@@ -168688,7 +169015,7 @@
         }
       },
       "stats": {
-        "triangles": 324,
+        "triangles": 396,
         "sizeM": [
           1.38,
           0.858,
@@ -168715,7 +169042,13 @@
           "name": "galvanizedSteel",
           "color": "#929fa2",
           "parts": [
-            "axle"
+            "axle",
+            "bunk-crossmember--300",
+            "bunk-support--300--1",
+            "bunk-support--300-1",
+            "bunk-crossmember-300",
+            "bunk-support-300--1",
+            "bunk-support-300-1"
           ],
           "param": "galvanizedSteel"
         },
@@ -173397,7 +173730,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/medical/examination-light.kcad.ts",
       "preview": "/assets/medical-examination-light.png",
-      "sourceSha256": "6504036cde82ad07af5969f08cc20c5b38000350035ee96c1eaf5f4a08c1ca15",
+      "sourceSha256": "4b91a900b0f45e4b00feddf54420a37b4d7414d86f47d211750297387bbb35f8",
       "triangleBudget": 450,
       "params": [
         {
@@ -178369,7 +178702,7 @@
       "id": "conveyor-take-up-station",
       "kit": "mining",
       "title": "Conveyor take-up station",
-      "description": "Vertical gravity take-up tower for a 1200 mm conveyor at about real size: four-column braced steel tower, two bend pulleys on bearings at the top, return belt led down round a rubber-lagged take-up pulley and back up, take-up carriage with bearing blocks on two vertical guide rails, concrete counterweight box hung under the carriage, grated head platform with handrails and toe boards, access ladder, guard fence round the counterweight and the return belt continuing on idlers both sides. Take-up travel choice (high, mid, low) moves the carriage along its rails. Material controls: frame steel, pulley paint, belt rubber and counterweight concrete. weathered, mineGreen and highVisibility presets.",
+      "description": "Vertical gravity take-up tower for a 1200 mm conveyor at about real size: four-column braced steel tower, two bend pulleys on bearings at the top, one continuous return belt guided around both bend pulleys and under the rubber-lagged take-up pulley, take-up carriage with bearing blocks on two vertical guide rails, concrete counterweight box hung under the carriage, grated head platform with handrails and toe boards, access ladder, guard fence round the counterweight and return idlers on both sides. Take-up travel choice (high, mid, low) moves the carriage along its rails and changes the depth of the belt loop. Material controls: frame steel, pulley paint, belt rubber and counterweight concrete. weathered, mineGreen and highVisibility presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -178390,7 +178723,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/mining/conveyor-take-up-station.kcad.ts",
       "preview": "/assets/mining-conveyor-take-up-station.png",
-      "sourceSha256": "b7bde6018570895a3c1c472192677f042ad90d45e8ec5f7702db5b3aa5e43be9",
+      "sourceSha256": "9f651dc7e3553e0a7dd14463a643654688a7f7d4b88d26aaf5e08aa1ffc60d62",
       "triangleBudget": 4400,
       "params": [
         {
@@ -178459,7 +178792,7 @@
         }
       },
       "stats": {
-        "triangles": 2864,
+        "triangles": 2872,
         "sizeM": [
           8.6,
           7.922,
@@ -178572,13 +178905,7 @@
             "bend-pulley-in-lagging",
             "bend-pulley-out-lagging",
             "take-up-pulley-lagging",
-            "belt-drop-0",
-            "belt-run-0",
-            "belt-drop-1",
-            "belt-run-1",
-            "belt-wrap",
-            "belt-over-0",
-            "belt-over-1"
+            "return-belt"
           ],
           "param": "beltRubber"
         },
@@ -190908,7 +191235,7 @@
       "id": "vacuum-disc-filter",
       "kit": "mining",
       "title": "Vacuum disc filter",
-      "description": "Vacuum disc filter for concentrate dewatering at about real size: 2.7 m cloth-covered discs built from sectors on one horizontal hollow shaft, dipping into a U-shaped slurry trough with a compartment per disc, filter cake on the rising side, cake discharge chutes between the discs and a cake belt conveyor along the front, filter valve with vacuum lines to a vertical vacuum receiver and filtrate pump, shaft-mounted gearbox and motor, bearing pedestals, trough support frame and a rear service platform with handrails. Disc choice (6, 8) and cake choice (loaded, clean). Material controls: tank steel, filter cloth, filter cake and drive paint. weathered, copperConcentrate and ironOre presets.",
+      "description": "Vacuum disc filter for concentrate dewatering at about real size: 2.7 m cloth-covered discs built from sectors on one horizontal hollow shaft, dipping into a U-shaped slurry trough with a compartment per disc, filter cake on the rising side, cake discharge chutes between the discs and a cake belt conveyor along the front, filter valve with vacuum lines to a vertical vacuum receiver and filtrate pump, shaft-mounted gearbox with a flange-mounted motor, bearing pedestals, trough support frame and a rear service platform with handrails. Disc choice (6, 8) and cake choice (loaded, clean). Material controls: tank steel, filter cloth, filter cake and drive paint. weathered, copperConcentrate and ironOre presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -190929,7 +191256,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/mining/vacuum-disc-filter.kcad.ts",
       "preview": "/assets/mining-vacuum-disc-filter.png",
-      "sourceSha256": "973c7daf3680918723bd88971584cd100ceec9b46a658abd643772509d088980",
+      "sourceSha256": "1b514ddcabe8a5e6d97d753aee5d17cc60dc91c736b8ca90af28d16d2d23aea1",
       "triangleBudget": 7000,
       "params": [
         {
@@ -191007,7 +191334,7 @@
         }
       },
       "stats": {
-        "triangles": 5180,
+        "triangles": 5320,
         "sizeM": [
           9.62,
           4.02,
@@ -191159,6 +191486,10 @@
           "color": "#9aa2a6",
           "parts": [
             "shaft",
+            "motor-flange-bolt-0",
+            "motor-flange-bolt-1",
+            "motor-flange-bolt-2",
+            "motor-flange-bolt-3",
             "valve-spring-0",
             "valve-spring-1"
           ]
@@ -191205,6 +191536,7 @@
             "bearing-housing-0",
             "bearing-housing-1",
             "gearbox",
+            "motor-mounting-flange",
             "filter-valve",
             "valve-cover",
             "vacuum-line-0",
@@ -210442,7 +210774,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/photo-video-studio/backdrop-frame.kcad.ts",
       "preview": "/assets/photo-video-studio-backdrop-frame.png",
-      "sourceSha256": "55d1100cc69d710e4da75ab7d8c276b1a6423bca516af7b0e710e1824e65a4ed",
+      "sourceSha256": "f7bca28e71a2992cc6bd935df1eae30f2d775745ac98b7d468d565da1bc6b11c",
       "triangleBudget": 1800,
       "params": [
         {
@@ -210496,8 +210828,8 @@
       "stats": {
         "triangles": 344,
         "sizeM": [
-          3.876,
-          2.42,
+          2.6,
+          2.405,
           0.47
         ],
         "minUpM": 0,
@@ -215158,7 +215490,7 @@
       "id": "barcode-tunnel-scanner",
       "kit": "postal-logistics",
       "title": "Barcode tunnel scanner",
-      "description": "Open-sided parcel scanning tunnel with multiple raised scan heads above a short belt. Scale, painted steel, structural steel, stainless steel, instrument glass, and weathered or highVisibility finish presets are editable.",
+      "description": "Open-sided parcel scanning tunnel at about real size: painted steel arch with a roof, stainless scan heads at the leading and trailing edges, instrument-glass side windows, four structural-steel legs and a dark rubber belt through the opening. Material controls: painted steel, structural steel, stainless steel, instrument glass and belt rubber; weathered and highVisibility presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -215179,7 +215511,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/postal-logistics/barcode-tunnel-scanner.kcad.ts",
       "preview": "/assets/postal-logistics-barcode-tunnel-scanner.png",
-      "sourceSha256": "7ea82dedc243ee10dda125922d5a702fcf0cef72f764ba94b82e4be65992972d",
+      "sourceSha256": "db1ad94612615da9e27fd5da163c0fa60c0ab251de1da273570b59d73a4f4228",
       "triangleBudget": 1800,
       "params": [
         {
@@ -215214,6 +215546,12 @@
           "type": "color",
           "default": "#57b4c3",
           "label": "Instrument glass"
+        },
+        {
+          "name": "beltRubber",
+          "type": "color",
+          "default": "#2c3134",
+          "label": "Belt rubber"
         }
       ],
       "presets": {
@@ -215221,13 +215559,15 @@
           "paintedSteel": "#68777a",
           "structuralSteel": "#67675f",
           "stainlessSteel": "#9ea7a6",
-          "instrumentGlass": "#548a91"
+          "instrumentGlass": "#548a91",
+          "beltRubber": "#3d4140"
         },
         "highVisibility": {
           "paintedSteel": "#e36d32",
           "structuralSteel": "#454f54",
           "stainlessSteel": "#d9e0de",
-          "instrumentGlass": "#6bd0dc"
+          "instrumentGlass": "#6bd0dc",
+          "beltRubber": "#2c3134"
         }
       },
       "stats": {
@@ -215242,15 +215582,12 @@
       },
       "palette": [
         {
-          "name": "paintedSteel",
-          "color": "#596e83",
+          "name": "beltRubber",
+          "color": "#2c3134",
           "parts": [
-            "belt",
-            "arch-left",
-            "arch-right",
-            "arch-top"
+            "belt"
           ],
-          "param": "paintedSteel"
+          "param": "beltRubber"
         },
         {
           "name": "structuralSteel",
@@ -215262,6 +215599,16 @@
             "right-leg-back"
           ],
           "param": "structuralSteel"
+        },
+        {
+          "name": "paintedSteel",
+          "color": "#596e83",
+          "parts": [
+            "arch-left",
+            "arch-right",
+            "arch-top"
+          ],
+          "param": "paintedSteel"
         },
         {
           "name": "stainlessSteel",
@@ -227936,7 +228283,7 @@
       "id": "crossing-warning-light",
       "kit": "railway",
       "title": "Rail crossing warning light",
-      "description": "Rail crossing warning signal with paired circular lamps, protective hoods and a mounting bracket. Editable material controls: galvanized steel, red signal glass, amber signal glass, high-visibility paint. Includes weathered and fresh service presets.",
+      "description": "Level-crossing road signal on a round post: twin red flashing lamps side by side and a steady amber lamp below, each under a visor hood, on a black backboard with a high-visibility border, clamped to the post, with a cable junction box. Editable material controls: galvanized steel, red signal glass, amber signal glass, high-visibility paint, backboard paint. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -227957,7 +228304,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/crossing-warning-light.kcad.ts",
       "preview": "/assets/railway-crossing-warning-light.png",
-      "sourceSha256": "f950ba824a771541cb47975815704056e5d504c07425b4694d72482aa95c4bb2",
+      "sourceSha256": "dbf17a6cbd03c60583fa83daa874616281fda77963d2ca37d726dfc1269b4f5c",
       "triangleBudget": 1800,
       "params": [
         {
@@ -227992,6 +228339,12 @@
           "type": "color",
           "default": "#e7b735",
           "label": "High-visibility paint"
+        },
+        {
+          "name": "backboardPaint",
+          "type": "color",
+          "default": "#1e2022",
+          "label": "Backboard paint"
         }
       ],
       "presets": {
@@ -227999,21 +228352,23 @@
           "galvanizedSteel": "#898e8d",
           "signalRedGlass": "#bc483f",
           "signalAmberGlass": "#d6a53f",
-          "safetyPaint": "#c7a13f"
+          "safetyPaint": "#c7a13f",
+          "backboardPaint": "#34363a"
         },
         "freshService": {
           "galvanizedSteel": "#aab4b4",
           "signalRedGlass": "#e0443a",
           "signalAmberGlass": "#ffc12f",
-          "safetyPaint": "#f5c521"
+          "safetyPaint": "#f5c521",
+          "backboardPaint": "#141517"
         }
       },
       "stats": {
-        "triangles": 224,
+        "triangles": 1666,
         "sizeM": [
-          0.254,
-          0.8,
-          0.184
+          0.35,
+          0.89,
+          0.193
         ],
         "minUpM": 0,
         "materials": 1
@@ -228023,18 +228378,40 @@
           "name": "galvanizedSteel",
           "color": "#929da0",
           "parts": [
+            "base",
             "post",
-            "backplate",
+            "post-cap",
             "mount",
-            "base"
+            "mount-lower",
+            "junction-box"
           ],
           "param": "galvanizedSteel"
+        },
+        {
+          "name": "safetyPaint",
+          "color": "#e7b735",
+          "parts": [
+            "border"
+          ],
+          "param": "safetyPaint"
+        },
+        {
+          "name": "backboardPaint",
+          "color": "#1e2022",
+          "parts": [
+            "backplate",
+            "hood-left",
+            "hood-right",
+            "hood-amber"
+          ],
+          "param": "backboardPaint"
         },
         {
           "name": "signalRedGlass",
           "color": "#cf4039",
           "parts": [
-            "lamp-left"
+            "lamp-left",
+            "lamp-right"
           ],
           "param": "signalRedGlass"
         },
@@ -228042,18 +228419,9 @@
           "name": "signalAmberGlass",
           "color": "#efb438",
           "parts": [
-            "lamp-right"
+            "lamp-amber"
           ],
           "param": "signalAmberGlass"
-        },
-        {
-          "name": "safetyPaint",
-          "color": "#e7b735",
-          "parts": [
-            "hood-left",
-            "hood-right"
-          ],
-          "param": "safetyPaint"
         }
       ]
     },
@@ -228061,7 +228429,7 @@
       "id": "curved-track",
       "kit": "railway",
       "title": "Curved railway track loop",
-      "description": "Closed circular railway track loop with twin concentric rails, radial sleepers and a low ballast ring. Editable material controls: track ballast, rail and running gear steel, concrete. Includes weathered and fresh service presets.",
+      "description": "Closed circular railway track loop: two flat-bottom rails concentric at a 180 mm gauge on 36 radial concrete sleepers that lie across the rails, over a two-step ballast ring. Editable material controls: track ballast, rail and running gear steel, concrete. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -228082,8 +228450,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/curved-track.kcad.ts",
       "preview": "/assets/railway-curved-track.png",
-      "sourceSha256": "29b3fc5caa18285b00b2320ae004cf1973862635c690531e09c697c2905d2052",
-      "triangleBudget": 1800,
+      "sourceSha256": "f3cbb6bb88b7092908c0f73de842745deba9cac16d0d5e272bc08e1e3ee5b82b",
+      "triangleBudget": 3600,
       "params": [
         {
           "name": "scale",
@@ -228126,11 +228494,11 @@
         }
       },
       "stats": {
-        "triangles": 432,
+        "triangles": 3312,
         "sizeM": [
-          1.48,
-          0.102,
-          1.48
+          1.7,
+          0.098,
+          1.7
         ],
         "minUpM": 0,
         "materials": 1
@@ -228140,18 +228508,10 @@
           "name": "ballast",
           "color": "#706b62",
           "parts": [
-            "ballast-ring"
+            "ballast-ring",
+            "ballast-shoulder"
           ],
           "param": "ballast"
-        },
-        {
-          "name": "railSteel",
-          "color": "#626b70",
-          "parts": [
-            "outer-rail",
-            "inner-rail"
-          ],
-          "param": "railSteel"
         },
         {
           "name": "concrete",
@@ -228168,9 +228528,42 @@
             "sleeper-9",
             "sleeper-10",
             "sleeper-11",
-            "sleeper-12"
+            "sleeper-12",
+            "sleeper-13",
+            "sleeper-14",
+            "sleeper-15",
+            "sleeper-16",
+            "sleeper-17",
+            "sleeper-18",
+            "sleeper-19",
+            "sleeper-20",
+            "sleeper-21",
+            "sleeper-22",
+            "sleeper-23",
+            "sleeper-24",
+            "sleeper-25",
+            "sleeper-26",
+            "sleeper-27",
+            "sleeper-28",
+            "sleeper-29",
+            "sleeper-30",
+            "sleeper-31",
+            "sleeper-32",
+            "sleeper-33",
+            "sleeper-34",
+            "sleeper-35",
+            "sleeper-36"
           ],
           "param": "concrete"
+        },
+        {
+          "name": "railSteel",
+          "color": "#626b70",
+          "parts": [
+            "outer-rail",
+            "inner-rail"
+          ],
+          "param": "railSteel"
         }
       ]
     },
@@ -228493,7 +228886,7 @@
       "id": "dining-car",
       "kit": "railway",
       "title": "Dining car",
-      "description": "Passenger dining car with window rows, a central galley vent, end doors and wheel bogies. Editable material controls: rail and running gear steel, painted steel, glazing, stainless steel. Includes weathered and fresh service presets.",
+      "description": "Passenger dining car: saloon windows on both sides, a galley end with small high windows, a stainless roof exhaust hood and flue stacks, an arched roof with ventilators, a side entrance door on each side, a glazed end door at each end, a water tank, couplers at sill height and two bogies with wheels on both rails. Editable material controls: rail and running gear steel, painted steel, glazing, stainless steel. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -228514,8 +228907,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/dining-car.kcad.ts",
       "preview": "/assets/railway-dining-car.png",
-      "sourceSha256": "0485e94487a467be8ab11581bf72fc6505bcbbe5353f1f3b15fafb2ce98d82fe",
-      "triangleBudget": 1800,
+      "sourceSha256": "45f100ea90a116fc64b1c6b0afe62d55abde9b6ce0ab99dec843b692c9564af5",
+      "triangleBudget": 3600,
       "params": [
         {
           "name": "scale",
@@ -228529,7 +228922,7 @@
         {
           "name": "railSteel",
           "type": "color",
-          "default": "#626b70",
+          "default": "#3c4245",
           "label": "Rail and running gear steel"
         },
         {
@@ -228566,57 +228959,148 @@
         }
       },
       "stats": {
-        "triangles": 296,
+        "triangles": 2292,
         "sizeM": [
-          1.48,
-          0.736,
-          0.37
+          1.66,
+          0.732,
+          0.36
         ],
         "minUpM": 0,
         "materials": 1
       },
       "palette": [
         {
-          "name": "railSteel",
-          "color": "#626b70",
-          "parts": [
-            "underframe",
-            "wheel-left-a",
-            "wheel-left-b",
-            "wheel-right-a",
-            "wheel-right-b"
-          ],
-          "param": "railSteel"
-        },
-        {
           "name": "paintedSteel",
           "color": "#8c7650",
           "parts": [
             "body",
-            "roof"
+            "roof",
+            "skirt-front",
+            "skirt-back",
+            "side-door-front",
+            "side-door-back",
+            "end-door-a",
+            "end-door-b"
           ],
           "param": "paintedSteel"
-        },
-        {
-          "name": "glass",
-          "color": "#54a6bb",
-          "parts": [
-            "window-1",
-            "window-2",
-            "window-3",
-            "window-4",
-            "window-5",
-            "window-6"
-          ],
-          "param": "glass"
         },
         {
           "name": "stainlessSteel",
           "color": "#b8c1c2",
           "parts": [
-            "galley-vent"
+            "belt-moulding-front",
+            "letterboard-moulding-front",
+            "belt-moulding-back",
+            "letterboard-moulding-back",
+            "galley-vent",
+            "galley-vent-cap",
+            "galley-flue-360",
+            "galley-flue-cap-360",
+            "galley-flue-640",
+            "galley-flue-cap-640",
+            "roof-ventilator--560",
+            "roof-ventilator--380",
+            "roof-ventilator--200",
+            "roof-ventilator--20",
+            "roof-ventilator-160",
+            "side-door-grab-front--48",
+            "side-door-grab-front-48",
+            "side-door-grab-back--48",
+            "side-door-grab-back-48",
+            "end-grab-rail-a--70",
+            "end-grab-rail-a-70",
+            "end-grab-rail-b--70",
+            "end-grab-rail-b-70"
           ],
           "param": "stainlessSteel"
+        },
+        {
+          "name": "glass",
+          "color": "#54a6bb",
+          "parts": [
+            "saloon-window-front--520",
+            "saloon-window-front--380",
+            "saloon-window-front--240",
+            "saloon-window-front--100",
+            "saloon-window-front-40",
+            "saloon-window-front-180",
+            "galley-window-front-420",
+            "galley-window-front-560",
+            "saloon-window-back--520",
+            "saloon-window-back--380",
+            "saloon-window-back--240",
+            "saloon-window-back--100",
+            "saloon-window-back-40",
+            "saloon-window-back-180",
+            "galley-window-back-420",
+            "galley-window-back-560",
+            "side-door-window-front",
+            "side-door-window-back",
+            "end-door-window-a",
+            "end-door-window-b"
+          ],
+          "param": "glass"
+        },
+        {
+          "name": "railSteel",
+          "color": "#3c4245",
+          "parts": [
+            "side-door-step-front",
+            "side-door-step-hanger-front--42",
+            "side-door-step-hanger-front-42",
+            "side-door-step-back",
+            "side-door-step-hanger-back--42",
+            "side-door-step-hanger-back-42",
+            "centre-sill",
+            "side-sill-front",
+            "side-sill-back",
+            "body-bolster-a",
+            "end-sill-a",
+            "coupler-shank-a",
+            "coupler-knuckle-a",
+            "body-bolster-b",
+            "end-sill-b",
+            "coupler-shank-b",
+            "coupler-knuckle-b",
+            "water-tank",
+            "water-tank-strap--200",
+            "water-tank-strap-40",
+            "axle-a--85",
+            "wheel-a--85-front",
+            "flange-a--85-front",
+            "journal-box-a--85-front",
+            "wheel-a--85-back",
+            "flange-a--85-back",
+            "journal-box-a--85-back",
+            "axle-a-85",
+            "wheel-a-85-front",
+            "flange-a-85-front",
+            "journal-box-a-85-front",
+            "wheel-a-85-back",
+            "flange-a-85-back",
+            "journal-box-a-85-back",
+            "side-frame-a-front",
+            "side-frame-a-back",
+            "bogie-bolster-a",
+            "axle-b--85",
+            "wheel-b--85-front",
+            "flange-b--85-front",
+            "journal-box-b--85-front",
+            "wheel-b--85-back",
+            "flange-b--85-back",
+            "journal-box-b--85-back",
+            "axle-b-85",
+            "wheel-b-85-front",
+            "flange-b-85-front",
+            "journal-box-b-85-front",
+            "wheel-b-85-back",
+            "flange-b-85-back",
+            "journal-box-b-85-back",
+            "side-frame-b-front",
+            "side-frame-b-back",
+            "bogie-bolster-b"
+          ],
+          "param": "railSteel"
         }
       ]
     },
@@ -230231,7 +230715,7 @@
       "id": "maintenance-railcar",
       "kit": "railway",
       "title": "Rail maintenance car",
-      "description": "Compact maintenance railcar with an open service deck, tool cabinet, roof beacon and inspection wheels. Editable material controls: rail and running gear steel, high-visibility paint, painted steel, amber signal glass. Includes weathered and fresh service presets.",
+      "description": "Two-axle track maintenance railcar: a glazed driving cab with windscreen, rear and side windows, side doors with steps and a roof beacon; an open working deck with a tool cabinet, a folded jib crane and handrails; horn guides, a final drive, buffers and coupler hooks at each end, and wheels on both rails. Editable material controls: rail and running gear steel, high-visibility paint, painted steel, amber signal glass, glazing. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -230252,8 +230736,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/maintenance-railcar.kcad.ts",
       "preview": "/assets/railway-maintenance-railcar.png",
-      "sourceSha256": "7a703256b86ad0fb7a934dc84bd168d938f6d1feb8c0ee5161b1722b543c1325",
-      "triangleBudget": 1800,
+      "sourceSha256": "01075c8c58693cf63adfaa0b973e6c6163c3d99e69055a5350f2172a4f20ac6e",
+      "triangleBudget": 3000,
       "params": [
         {
           "name": "scale",
@@ -230267,7 +230751,7 @@
         {
           "name": "railSteel",
           "type": "color",
-          "default": "#626b70",
+          "default": "#3c4245",
           "label": "Rail and running gear steel"
         },
         {
@@ -230287,6 +230771,12 @@
           "type": "color",
           "default": "#efb438",
           "label": "Amber signal glass"
+        },
+        {
+          "name": "glass",
+          "type": "color",
+          "default": "#54a6bb",
+          "label": "Glazing"
         }
       ],
       "presets": {
@@ -230294,55 +230784,148 @@
           "railSteel": "#666a6a",
           "safetyPaint": "#c7a13f",
           "paintedSteel": "#5b6567",
-          "signalAmberGlass": "#d6a53f"
+          "signalAmberGlass": "#d6a53f",
+          "glass": "#5a8f99"
         },
         "freshService": {
           "railSteel": "#56636a",
           "safetyPaint": "#f5c521",
           "paintedSteel": "#b74734",
-          "signalAmberGlass": "#ffc12f"
+          "signalAmberGlass": "#ffc12f",
+          "glass": "#68b9ca"
         }
       },
       "stats": {
-        "triangles": 280,
+        "triangles": 2472,
         "sizeM": [
-          0.95,
-          0.692,
-          0.35
+          1.068,
+          0.654,
+          0.338
         ],
         "minUpM": 0,
         "materials": 1
       },
       "palette": [
         {
-          "name": "railSteel",
-          "color": "#626b70",
-          "parts": [
-            "frame",
-            "wheel-left-a",
-            "wheel-left-b",
-            "wheel-right-a",
-            "wheel-right-b"
-          ],
-          "param": "railSteel"
-        },
-        {
           "name": "safetyPaint",
           "color": "#e7b735",
           "parts": [
-            "deck",
+            "solebar-front",
+            "solebar-back",
+            "deck-edge-front",
+            "deck-edge-back",
+            "buffer-beam-a",
+            "buffer-beam-b",
+            "horn-guide-a-front",
+            "horn-guide-a-back",
+            "horn-guide-b-front",
+            "horn-guide-b-back",
             "cab",
-            "cab-roof"
+            "windscreen-pillar",
+            "cab-door-front",
+            "cab-door-back",
+            "crane-pedestal",
+            "crane-boom",
+            "crane-boom-rest",
+            "handrail-post-front--130",
+            "handrail-post-front-50",
+            "handrail-post-front-250",
+            "handrail-post-front-450",
+            "handrail-top-front",
+            "handrail-mid-front",
+            "handrail-post-back--130",
+            "handrail-post-back-50",
+            "handrail-post-back-250",
+            "handrail-post-back-450",
+            "handrail-top-back",
+            "handrail-mid-back",
+            "end-rail-top",
+            "end-rail-mid"
           ],
           "param": "safetyPaint"
+        },
+        {
+          "name": "railSteel",
+          "color": "#3c4245",
+          "parts": [
+            "cross-member--120",
+            "cross-member-120",
+            "deck",
+            "buffer-a-front",
+            "buffer-head-a-front",
+            "buffer-a-back",
+            "buffer-head-a-back",
+            "coupler-hook-a",
+            "buffer-b-front",
+            "buffer-head-b-front",
+            "buffer-b-back",
+            "buffer-head-b-back",
+            "coupler-hook-b",
+            "axle-a",
+            "wheel-a-front",
+            "flange-a-front",
+            "journal-box-a-front",
+            "horn-keeper-a-front",
+            "wheel-a-back",
+            "flange-a-back",
+            "journal-box-a-back",
+            "horn-keeper-a-back",
+            "axle-b",
+            "wheel-b-front",
+            "flange-b-front",
+            "journal-box-b-front",
+            "horn-keeper-b-front",
+            "wheel-b-back",
+            "flange-b-back",
+            "journal-box-b-back",
+            "horn-keeper-b-back",
+            "final-drive-torque-arm",
+            "cab-door-handle-front",
+            "cab-grab-rail-front",
+            "cab-step-front",
+            "cab-step-hanger-front--44",
+            "cab-step-hanger-front-44",
+            "cab-door-handle-back",
+            "cab-grab-rail-back",
+            "cab-step-back",
+            "cab-step-hanger-back--44",
+            "cab-step-hanger-back-44",
+            "beacon-base",
+            "beacon-cap",
+            "tool-cabinet-door-seam",
+            "tool-cabinet-handle--14",
+            "tool-cabinet-handle-14",
+            "crane-slew-ring",
+            "crane-hook-block",
+            "crane-ram"
+          ],
+          "param": "railSteel"
         },
         {
           "name": "paintedSteel",
           "color": "#53646c",
           "parts": [
-            "tool-box"
+            "final-drive",
+            "cab-roof",
+            "cab-gutter",
+            "tool-cabinet"
           ],
           "param": "paintedSteel"
+        },
+        {
+          "name": "glass",
+          "color": "#54a6bb",
+          "parts": [
+            "windscreen",
+            "rear-window",
+            "side-window-front",
+            "cab-door-window-front",
+            "side-window-back",
+            "cab-door-window-back",
+            "headlight-front",
+            "headlight-back"
+          ],
+          "param": "glass"
         },
         {
           "name": "signalAmberGlass",
@@ -230586,7 +231169,7 @@
       "id": "platform-canopy",
       "kit": "railway",
       "title": "Station platform canopy",
-      "description": "Railway platform canopy with two posts, a pitched roof, cross-braces and a sheltered bench bay. Editable material controls: galvanized steel, painted steel. Includes weathered and fresh service presets.",
+      "description": "Centre-column railway platform canopy: two posts carry a ridge beam along the platform, the roof falls both ways to a gutter on each eave on cantilever rafters and knee braces, and a slatted timber bench sits sheltered between the posts. Editable material controls: galvanized steel, painted steel, timber. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -230607,7 +231190,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/platform-canopy.kcad.ts",
       "preview": "/assets/railway-platform-canopy.png",
-      "sourceSha256": "47f2dd6d4ffc170a17851cfdfd19fd68d269a6bac595cdb93ab8f3744881370e",
+      "sourceSha256": "f6c720ddf89d883394a3622e7da26a9a1bede7856dfe9430a55c0c79215b6913",
       "triangleBudget": 1800,
       "params": [
         {
@@ -230630,24 +231213,32 @@
           "type": "color",
           "default": "#53646c",
           "label": "Painted steel"
+        },
+        {
+          "name": "timber",
+          "type": "color",
+          "default": "#8b6643",
+          "label": "Bench timber"
         }
       ],
       "presets": {
         "weathered": {
           "galvanizedSteel": "#898e8d",
-          "paintedSteel": "#5b6567"
+          "paintedSteel": "#5b6567",
+          "timber": "#846649"
         },
         "freshService": {
           "galvanizedSteel": "#aab4b4",
-          "paintedSteel": "#b74734"
+          "paintedSteel": "#b74734",
+          "timber": "#9b7146"
         }
       },
       "stats": {
-        "triangles": 96,
+        "triangles": 388,
         "sizeM": [
-          1.4,
-          0.733,
-          0.294
+          1.42,
+          0.78729,
+          0.724
         ],
         "minUpM": 0,
         "materials": 1
@@ -230657,8 +231248,13 @@
           "name": "galvanizedSteel",
           "color": "#929da0",
           "parts": [
-            "post-left",
-            "post-right"
+            "base-plate-left",
+            "base-plate-right",
+            "roof-front",
+            "roof-back",
+            "ridge-cap",
+            "gutter-front",
+            "gutter-back"
           ],
           "param": "galvanizedSteel"
         },
@@ -230666,14 +231262,33 @@
           "name": "paintedSteel",
           "color": "#53646c",
           "parts": [
-            "roof-left",
-            "roof-right",
+            "post-left",
+            "post-right",
             "ridge",
-            "brace-left",
-            "brace-right",
-            "gutter"
+            "rafter-left-front",
+            "brace-left-front",
+            "rafter-left-back",
+            "brace-left-back",
+            "rafter-right-front",
+            "brace-right-front",
+            "rafter-right-back",
+            "brace-right-back",
+            "bench-frame-left",
+            "bench-frame-right"
           ],
           "param": "paintedSteel"
+        },
+        {
+          "name": "timber",
+          "color": "#8b6643",
+          "parts": [
+            "bench-seat-slat-1",
+            "bench-seat-slat-2",
+            "bench-seat-slat-3",
+            "bench-back-slat-1",
+            "bench-back-slat-2"
+          ],
+          "param": "timber"
         }
       ]
     },
@@ -230681,14 +231296,17 @@
       "id": "rail-sleeper",
       "kit": "railway",
       "title": "Railway sleeper",
-      "description": "Concrete railway sleeper with two raised rail seats, fastening plates and four bolt heads. Editable material controls: concrete, rail and running gear steel, stainless steel. Includes weathered and fresh service presets.",
+      "description": "Prestressed concrete monobloc railway sleeper at about real size (2,600 mm long, 300 mm wide, 214 mm deep at the rail seats, 175 mm at the waist) with two standard-gauge rail seats, each fitted with a rail pad, two cast-in iron shoulders, insulators and spring clips. Editable material controls: concrete, shoulder iron, clip steel, rail pad. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
         "rail sleeper",
+        "railroad tie",
+        "concrete sleeper",
+        "rail fastening",
         "railway",
         "train",
-        "station",
+        "track",
         "low poly",
         "CC0"
       ],
@@ -230702,7 +231320,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/rail-sleeper.kcad.ts",
       "preview": "/assets/railway-rail-sleeper.png",
-      "sourceSha256": "ab26953c2a818065d448fa393f2f88cab5e728bf0c975a8e11c7b1155866e4c2",
+      "sourceSha256": "2d63721af68605de00c40b85671bc99d251422a6fdaa5516ac651b8313b8923f",
       "triangleBudget": 1800,
       "params": [
         {
@@ -230721,36 +231339,44 @@
           "label": "Concrete"
         },
         {
-          "name": "railSteel",
+          "name": "shoulderIron",
           "type": "color",
-          "default": "#626b70",
-          "label": "Rail and running gear steel"
+          "default": "#4f5559",
+          "label": "Cast-in shoulders (ductile iron)"
         },
         {
-          "name": "stainlessSteel",
+          "name": "clipSteel",
           "type": "color",
-          "default": "#b8c1c2",
-          "label": "Stainless steel"
+          "default": "#7c8a92",
+          "label": "Spring clips (steel)"
+        },
+        {
+          "name": "railPad",
+          "type": "color",
+          "default": "#26292b",
+          "label": "Rail pads and insulators (polymer)"
         }
       ],
       "presets": {
         "weathered": {
           "concrete": "#9a968a",
-          "railSteel": "#666a6a",
-          "stainlessSteel": "#a5a9a6"
+          "shoulderIron": "#6b4f3c",
+          "clipSteel": "#6a625a",
+          "railPad": "#34322f"
         },
         "freshService": {
           "concrete": "#b8b4a8",
-          "railSteel": "#56636a",
-          "stainlessSteel": "#cad2d1"
+          "shoulderIron": "#3f4549",
+          "clipSteel": "#8fa0a8",
+          "railPad": "#1f2224"
         }
       },
       "stats": {
-        "triangles": 236,
+        "triangles": 1580,
         "sizeM": [
-          0.3,
-          0.1,
-          0.28
+          2.6,
+          0.278,
+          0.3
         ],
         "minUpM": 0,
         "materials": 1
@@ -230760,31 +231386,44 @@
           "name": "concrete",
           "color": "#aaa79c",
           "parts": [
-            "beam",
-            "seat-left",
-            "seat-right"
+            "beam"
           ],
           "param": "concrete"
         },
         {
-          "name": "railSteel",
-          "color": "#626b70",
+          "name": "railPad",
+          "color": "#26292b",
           "parts": [
-            "plate-left",
-            "plate-right"
+            "pad-left",
+            "insulator-left-a",
+            "insulator-left-b",
+            "pad-right",
+            "insulator-right-a",
+            "insulator-right-b"
           ],
-          "param": "railSteel"
+          "param": "railPad"
         },
         {
-          "name": "stainlessSteel",
-          "color": "#b8c1c2",
+          "name": "shoulderIron",
+          "color": "#4f5559",
           "parts": [
-            "bolt-1",
-            "bolt-2",
-            "bolt-3",
-            "bolt-4"
+            "shoulder-left-a",
+            "shoulder-left-b",
+            "shoulder-right-a",
+            "shoulder-right-b"
           ],
-          "param": "stainlessSteel"
+          "param": "shoulderIron"
+        },
+        {
+          "name": "clipSteel",
+          "color": "#7c8a92",
+          "parts": [
+            "clip-left-a",
+            "clip-left-b",
+            "clip-right-a",
+            "clip-right-b"
+          ],
+          "param": "clipSteel"
         }
       ]
     },
@@ -231487,7 +232126,7 @@
       "id": "station-clock",
       "kit": "railway",
       "title": "Station clock",
-      "description": "Round station clock with a marked enamel face, brass bezel, hour and minute hands, and a tall support post. Editable material controls: painted steel, railway enamel, brass. Includes weathered and fresh service presets.",
+      "description": "Double-sided platform clock on a round pillar: case drum with an enamel dial, brass bezel, tapered hour and minute hands and 12 hour marks on each face, a saddle on the post and a capped brass finial. Editable controls: time (hour, minute), painted steel, railway enamel, brass. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -231508,7 +232147,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/station-clock.kcad.ts",
       "preview": "/assets/railway-station-clock.png",
-      "sourceSha256": "b6c9ea773c37c9fe9e4cd53dad65b615d55c5c61e0f63d46c4ecb5fed7f94242",
+      "sourceSha256": "7936e3e2109fe1ae5db71e5dde0ec2145c3a2980f95acd2ac1f9c4ee732e68ca",
       "triangleBudget": 1800,
       "params": [
         {
@@ -231519,6 +232158,24 @@
           "min": 0.65,
           "max": 1.35,
           "step": 0.05
+        },
+        {
+          "name": "hour",
+          "type": "number",
+          "default": 10,
+          "label": "Hour",
+          "min": 0,
+          "max": 11,
+          "step": 1
+        },
+        {
+          "name": "minute",
+          "type": "number",
+          "default": 10,
+          "label": "Minute",
+          "min": 0,
+          "max": 55,
+          "step": 5
         },
         {
           "name": "paintedSteel",
@@ -231552,11 +232209,11 @@
         }
       },
       "stats": {
-        "triangles": 248,
+        "triangles": 992,
         "sizeM": [
-          0.396,
-          0.914,
-          0.21
+          0.4,
+          0.959,
+          0.18
         ],
         "minUpM": 0,
         "materials": 1
@@ -231566,33 +232223,62 @@
           "name": "paintedSteel",
           "color": "#6b6255",
           "parts": [
+            "base",
             "post",
+            "saddle",
+            "case",
+            "top-cap",
+            "dial-mark-top",
+            "dial-mark-1",
+            "dial-mark-2",
+            "dial-mark-right",
+            "dial-mark-4",
+            "dial-mark-5",
+            "dial-mark-bottom",
+            "dial-mark-7",
+            "dial-mark-8",
+            "dial-mark-left",
+            "dial-mark-10",
+            "dial-mark-11",
             "hour-hand",
             "minute-hand",
-            "dial-mark-top",
-            "dial-mark-bottom",
-            "dial-mark-left",
-            "dial-mark-right",
-            "top-cap",
-            "base"
+            "dial-mark-top-back",
+            "dial-mark-1-back",
+            "dial-mark-2-back",
+            "dial-mark-right-back",
+            "dial-mark-4-back",
+            "dial-mark-5-back",
+            "dial-mark-bottom-back",
+            "dial-mark-7-back",
+            "dial-mark-8-back",
+            "dial-mark-left-back",
+            "dial-mark-10-back",
+            "dial-mark-11-back",
+            "hour-hand-back",
+            "minute-hand-back"
           ],
           "param": "paintedSteel"
-        },
-        {
-          "name": "enamel",
-          "color": "#eee5cf",
-          "parts": [
-            "face"
-          ],
-          "param": "enamel"
         },
         {
           "name": "brass",
           "color": "#c29b46",
           "parts": [
-            "rim"
+            "finial",
+            "rim",
+            "centre-boss",
+            "rim-back",
+            "centre-boss-back"
           ],
           "param": "brass"
+        },
+        {
+          "name": "enamel",
+          "color": "#eee5cf",
+          "parts": [
+            "face",
+            "face-back"
+          ],
+          "param": "enamel"
         }
       ]
     },
@@ -232886,7 +233572,7 @@
       "id": "turnout-track",
       "kit": "railway",
       "title": "Railway turnout track",
-      "description": "Rail switch turnout with a straight route, diverging branch, crossing frog and six sleepers. Editable material controls: track ballast, rail and running gear steel, concrete. Includes weathered and fresh service presets.",
+      "description": "Railway turnout with two running rails on both the straight and the diverging route: tapered switch blades with stretcher bars and a point machine, closure rails, a cast frog with wing rails, check rails opposite the frog, and long timbers on a ballast bed that follows the diverging track. Editable material controls: track ballast, rail steel, concrete timbers, point machine paint. Includes weathered and fresh service presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -232907,8 +233593,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/railway/turnout-track.kcad.ts",
       "preview": "/assets/railway-turnout-track.png",
-      "sourceSha256": "6b2ccaa57e02551f1ed261179baf35b16b6225d0d2eb2faed9952019b1cae1dd",
-      "triangleBudget": 1800,
+      "sourceSha256": "6b2916df46699c50a4187b8382db93950d3603fa5dada68fba5ba0d5d846386a",
+      "triangleBudget": 3000,
       "params": [
         {
           "name": "scale",
@@ -232936,26 +233622,34 @@
           "type": "color",
           "default": "#aaa79c",
           "label": "Concrete"
+        },
+        {
+          "name": "paintedSteel",
+          "type": "color",
+          "default": "#4f6b4c",
+          "label": "Point machine paint"
         }
       ],
       "presets": {
         "weathered": {
           "ballast": "#706a60",
           "railSteel": "#666a6a",
-          "concrete": "#9a968a"
+          "concrete": "#9a968a",
+          "paintedSteel": "#5d6a55"
         },
         "freshService": {
           "ballast": "#797367",
           "railSteel": "#56636a",
-          "concrete": "#b8b4a8"
+          "concrete": "#b8b4a8",
+          "paintedSteel": "#d0a32a"
         }
       },
       "stats": {
-        "triangles": 132,
+        "triangles": 2508,
         "sizeM": [
           1.5,
-          0.08,
-          0.613188
+          0.14,
+          0.958611
         ],
         "minUpM": 0,
         "materials": 1
@@ -232965,33 +233659,60 @@
           "name": "ballast",
           "color": "#706b62",
           "parts": [
-            "ballast"
+            "ballast-bed",
+            "ballast-shoulder"
           ],
           "param": "ballast"
-        },
-        {
-          "name": "railSteel",
-          "color": "#626b70",
-          "parts": [
-            "main-left",
-            "main-right",
-            "branch-rail",
-            "frog"
-          ],
-          "param": "railSteel"
         },
         {
           "name": "concrete",
           "color": "#aaa79c",
           "parts": [
-            "tie-1",
-            "tie-2",
-            "tie-3",
-            "tie-4",
-            "tie-5",
-            "tie-6"
+            "timber-1",
+            "timber-2",
+            "timber-3",
+            "timber-4",
+            "timber-5",
+            "timber-6",
+            "timber-7",
+            "timber-8",
+            "timber-9",
+            "timber-10",
+            "timber-11",
+            "timber-12",
+            "timber-13"
           ],
           "param": "concrete"
+        },
+        {
+          "name": "railSteel",
+          "color": "#626b70",
+          "parts": [
+            "stock-rail-straight",
+            "stock-rail-diverging",
+            "switch-blade-straight",
+            "switch-blade-curved",
+            "stretcher-bar-1",
+            "stretcher-bar-2",
+            "drive-rod",
+            "closure-rail-straight",
+            "closure-rail-curved",
+            "frog-nose",
+            "exit-rail-straight",
+            "exit-rail-diverging",
+            "check-rail-straight",
+            "check-rail-diverging"
+          ],
+          "param": "railSteel"
+        },
+        {
+          "name": "paintedSteel",
+          "color": "#4f6b4c",
+          "parts": [
+            "point-machine",
+            "point-machine-lid"
+          ],
+          "param": "paintedSteel"
         }
       ]
     },
@@ -253498,7 +254219,7 @@
       "id": "infeed-hopper",
       "kit": "recycling-facility",
       "title": "Infeed hopper",
-      "description": "Loader-fed infeed hopper at about real size: flared open hopper with raised loader wall and bolted wear plates, steel-pan apron conveyor floor exiting a low front opening, paddled metering drum levelling the burden, chain-drive motor on the head shaft, leg frame and service platform with handrail. Material controls: hopper paint, wear-plate steel, apron pans and drum, safety trim; mixed recyclables, cardboard or containers in the hopper. plant, weathered, stainless and highVisibility presets.",
+      "description": "Loader-fed infeed hopper at about real size: flared open hopper with raised loader wall and bolted wear plates. The steel-pan apron forms the hopper floor and runs through the open discharge beneath the paddled metering drum. Includes a chain-drive motor on the head shaft, leg frame and service platform with handrail. Material controls: hopper paint, wear-plate steel, apron pans and drum, safety trim; mixed recyclables, cardboard, containers or an empty apron. plant, weathered, stainless and highVisibility presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -253524,7 +254245,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/recycling-facility/infeed-hopper.kcad.ts",
       "preview": "/assets/recycling-facility-infeed-hopper.png",
-      "sourceSha256": "19f7d50c5d13b263c87698244a244f57157fafd153e9493b113c1ff18b682787",
+      "sourceSha256": "d70d866e78ed57245f637350f3a193081d2b14b7b307a4d3d38354fea37a134c",
       "triangleBudget": 1800,
       "params": [
         {
@@ -253600,7 +254321,7 @@
         }
       },
       "stats": {
-        "triangles": 1360,
+        "triangles": 1428,
         "sizeM": [
           4.11,
           3.6,
@@ -253665,6 +254386,8 @@
             "wear-plate-1-2",
             "wear-plate-1-3",
             "loader-wear-plate",
+            "apron-skirt--1",
+            "apron-skirt-1",
             "drum-paddle-0",
             "drum-paddle-1",
             "drum-paddle-2",
@@ -253696,6 +254419,8 @@
             "pan-15",
             "pan-16",
             "pan-17",
+            "pan-18",
+            "pan-19",
             "chain--1",
             "chain-1",
             "head-sprocket-shaft",
@@ -290554,8 +291279,8 @@
     {
       "id": "plasma-cutting-gantry-head",
       "kit": "shipyard",
-      "title": "CNC plasma cutting gantry",
-      "description": "CNC plasma cutting gantry at about real size: box-beam bridge on two driven end carriages with servo motors and rail wheels running on raised floor rails, a torch carriage with Z lifter and long plasma torch pointing down at a steel plate, drag chains along the rail and the bridge, a downdraft slat table with sawtooth slats, a fume extraction duct, a plate with cut-part outlines and an operator console with an angled screen. Material controls: gantry paint, machined steel, cutting table, cable carriers; fresh-coat, weathered-yard and blue-machine presets.",
+      "title": "Plasma cutting gantry head",
+      "description": "A CNC plasma torch-head assembly on a short local bridge section: profiled box beam, cross-slide guide rails and bearing blocks, a motorized Z lifter, torch clamp, down-facing plasma torch and segmented cable carrier. The editable finish controls cover painted steel, machined steel, polymer and the copper-alloy nozzle. Fresh-coat, weathered-yard and blue-machine presets are included. The full cutting table and machine are outside this asset.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -290563,10 +291288,9 @@
         "shipbuilding",
         "plasma cutting",
         "CNC",
-        "gantry",
-        "plate cutting",
-        "panel line",
-        "hull fabrication",
+        "gantry head",
+        "torch height control",
+        "torch carriage",
         "CC0"
       ],
       "compat": [
@@ -290578,8 +291302,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/shipyard/plasma-cutting-gantry-head.kcad.ts",
       "preview": "/assets/shipyard-plasma-cutting-gantry-head.png",
-      "sourceSha256": "6908bf4c7ebabf079b961ef38b51fe107a61f4566453cd738004600432608835",
-      "triangleBudget": 3000,
+      "sourceSha256": "2634ce9304c167d472235c8e4c74b19d567cd26215749137f545a509a9a26dc3",
+      "triangleBudget": 1600,
       "params": [
         {
           "name": "scale",
@@ -290591,263 +291315,136 @@
           "step": 0.05
         },
         {
-          "name": "gantryPaint",
+          "name": "paintedSteel",
           "type": "color",
           "default": "#e07a26",
-          "label": "Gantry paint"
+          "label": "Painted steel"
         },
         {
           "name": "machinedSteel",
           "type": "color",
           "default": "#a8b0b4",
-          "label": "Rails and machined steel"
+          "label": "Machined steel"
         },
         {
-          "name": "cuttingTable",
-          "type": "color",
-          "default": "#4d5458",
-          "label": "Cutting table and plate"
-        },
-        {
-          "name": "cableCarrier",
+          "name": "cablePolymer",
           "type": "color",
           "default": "#26292c",
-          "label": "Cable carriers and torch body"
+          "label": "Cable polymer"
+        },
+        {
+          "name": "copperAlloy",
+          "type": "color",
+          "default": "#c78a45",
+          "label": "Copper-alloy nozzle"
         }
       ],
       "presets": {
         "fresh-coat": {
-          "gantryPaint": "#f08a30",
+          "paintedSteel": "#f08a30",
           "machinedSteel": "#c2c9cc",
-          "cuttingTable": "#596165",
-          "cableCarrier": "#2c3033"
+          "cablePolymer": "#2c3033",
+          "copperAlloy": "#d59a53"
         },
         "weathered-yard": {
-          "gantryPaint": "#b5642c",
+          "paintedSteel": "#b5642c",
           "machinedSteel": "#8a8f90",
-          "cuttingTable": "#5d5048",
-          "cableCarrier": "#2a2a2a"
+          "cablePolymer": "#2a2a2a",
+          "copperAlloy": "#936b45"
         },
         "blue-machine": {
-          "gantryPaint": "#2f62a6",
-          "cableCarrier": "#e0a51f"
+          "paintedSteel": "#2f62a6",
+          "machinedSteel": "#b7c0c5",
+          "cablePolymer": "#30343a",
+          "copperAlloy": "#c78a45"
         }
       },
       "stats": {
-        "triangles": 2164,
+        "triangles": 1024,
         "sizeM": [
-          8.257,
-          2.05,
-          5.478
+          1.36,
+          1.158,
+          0.618
         ],
         "minUpM": 0,
         "materials": 1
       },
       "palette": [
         {
-          "name": "gantryPaint",
+          "name": "paintedSteel",
           "color": "#e07a26",
           "parts": [
-            "rail-beam--1",
-            "rail-stand--1--2700",
-            "rail-stand-foot--1--2700",
-            "rail-stand--1--1350",
-            "rail-stand-foot--1--1350",
-            "rail-stand--1-0",
-            "rail-stand-foot--1-0",
-            "rail-stand--1-1350",
-            "rail-stand-foot--1-1350",
-            "rail-stand--1-2700",
-            "rail-stand-foot--1-2700",
-            "rail-beam-1",
-            "rail-stand-1--2700",
-            "rail-stand-foot-1--2700",
-            "rail-stand-1--1350",
-            "rail-stand-foot-1--1350",
-            "rail-stand-1-0",
-            "rail-stand-foot-1-0",
-            "rail-stand-1-1350",
-            "rail-stand-foot-1-1350",
-            "rail-stand-1-2700",
-            "rail-stand-foot-1-2700",
-            "duct-riser",
-            "extraction-fan",
-            "end-carriage--1",
-            "end-carriage-skirt--1",
-            "end-carriage-1",
-            "end-carriage-skirt-1",
-            "bridge-beam",
+            "bridge-section",
             "torch-carriage-plate",
-            "lifter-slide",
-            "torch-holder",
-            "rail-chain-bracket",
-            "console-post",
-            "console-arm",
-            "console-box"
+            "lifter-slide-block--64",
+            "lifter-slide-block-64",
+            "lifter-slide-plate",
+            "lifter-top-cap",
+            "torch-holder-front",
+            "torch-holder-ear--98",
+            "torch-holder-ear-98",
+            "carrier-head-bracket"
           ],
-          "param": "gantryPaint"
+          "param": "paintedSteel"
         },
         {
           "name": "machinedSteel",
           "color": "#a8b0b4",
           "parts": [
-            "rail--1",
-            "gear-rack--1",
-            "rail-1",
-            "gear-rack-1",
-            "slat--2550",
-            "slat--2400",
-            "slat--2250",
-            "slat--2100",
-            "slat--1950",
-            "slat--1800",
-            "slat--1650",
-            "slat--1500",
-            "slat--1350",
-            "slat--1200",
-            "slat--1050",
-            "slat--900",
-            "slat--750",
-            "slat--600",
-            "slat--450",
-            "slat--300",
-            "slat--150",
-            "slat-0",
-            "slat-150",
-            "slat-300",
-            "slat-450",
-            "slat-600",
-            "slat-750",
-            "slat-900",
-            "slat-1050",
-            "slat-1200",
-            "slat-1350",
-            "slat-1500",
-            "slat-1650",
-            "slat-1800",
-            "slat-1950",
-            "slat-2100",
-            "slat-2250",
-            "slat-2400",
-            "slat-2550",
-            "extraction-duct",
-            "rail-wheel--1--50",
-            "rail-wheel--1-850",
-            "servo-gearhead--1",
-            "rail-wheel-1--50",
-            "rail-wheel-1-850",
-            "servo-gearhead-1",
-            "bridge-linear-rail-top",
-            "bridge-linear-rail-bottom",
-            "bridge-rack",
+            "bridge-end-cap--1",
+            "bridge-end-cap-1",
+            "cross-slide-guide-980",
+            "guide-bearing-980--500",
+            "guide-bearing-980--390",
+            "guide-bearing-980-390",
+            "guide-bearing-980-500",
+            "cross-slide-guide-1120",
+            "guide-bearing-1120--500",
+            "guide-bearing-1120--390",
+            "guide-bearing-1120-390",
+            "guide-bearing-1120-500",
+            "cross-slide-cover",
+            "cross-slide-gearbox",
             "lifter-column",
-            "rail-chain-tray",
-            "bridge-chain-tray"
+            "lifter-guide--64",
+            "lifter-guide-64",
+            "torch-holder-back",
+            "torch-holder-bolt--98",
+            "torch-holder-bolt-98",
+            "torch-shield-cup",
+            "carrier-tray"
           ],
           "param": "machinedSteel"
         },
         {
-          "name": "cuttingTable",
-          "color": "#4d5458",
-          "parts": [
-            "table-frame",
-            "plate"
-          ],
-          "param": "cuttingTable"
-        },
-        {
-          "name": "table-hopper",
-          "color": "#383d40",
-          "parts": [
-            "table-hopper"
-          ]
-        },
-        {
-          "name": "cut-bracket-1-a",
-          "color": "#1b1d1f",
-          "parts": [
-            "cut-bracket-1-a",
-            "cut-bracket-1-b",
-            "cut-bracket-1-c",
-            "cut-bracket-1-d",
-            "cut-bracket-2-a",
-            "cut-bracket-2-b",
-            "cut-bracket-2-c",
-            "cut-bracket-2-d",
-            "cut-floor-plate-a",
-            "cut-floor-plate-b",
-            "cut-floor-plate-c",
-            "cut-floor-plate-d",
-            "cut-lightening-hole"
-          ]
-        },
-        {
-          "name": "cableCarrier",
+          "name": "cablePolymer",
           "color": "#26292c",
           "parts": [
-            "extraction-fan-motor",
-            "servo-motor--1",
-            "servo-motor-1",
-            "torch-y-motor",
+            "cross-slide-drive-motor",
             "lifter-motor",
             "torch-body",
             "torch-lead",
-            "rail-chain-link-0",
-            "rail-chain-link-1",
-            "rail-chain-link-2",
-            "rail-chain-link-3",
-            "rail-chain-link-4",
-            "rail-chain-link-5",
-            "rail-chain-link-6",
-            "rail-chain-link-7",
-            "rail-chain-link-8",
-            "rail-chain-link-9",
-            "rail-chain-link-10",
-            "rail-chain-link-11",
-            "rail-chain-link-12",
-            "rail-chain-link-13",
-            "rail-chain-bend-0",
-            "rail-chain-bend-1",
-            "rail-chain-bend-2",
-            "rail-chain-bend-3",
-            "rail-chain-bend-4",
-            "rail-chain-bend-5",
-            "rail-chain-bend-6",
-            "rail-chain-upper-run",
-            "bridge-chain-run",
-            "bridge-chain-top",
-            "bridge-chain-bend",
-            "console-screen-housing"
+            "carrier-link-0",
+            "carrier-link-1",
+            "carrier-link-2",
+            "carrier-link-3",
+            "carrier-link-4",
+            "carrier-link-5",
+            "carrier-link-6",
+            "carrier-link-7",
+            "carrier-link-8",
+            "carrier-link-9",
+            "lead-guard"
           ],
-          "param": "cableCarrier"
+          "param": "cablePolymer"
         },
         {
-          "name": "torch-shield-cup",
-          "color": "#c7a46a",
+          "name": "copperAlloy",
+          "color": "#c78a45",
           "parts": [
-            "torch-shield-cup"
-          ]
-        },
-        {
-          "name": "arc-glow",
-          "color": "#9fd8ff",
-          "parts": [
-            "arc-glow"
-          ]
-        },
-        {
-          "name": "console-screen",
-          "color": "#3a6e8c",
-          "parts": [
-            "console-screen"
-          ]
-        },
-        {
-          "name": "console-estop",
-          "color": "#d1352a",
-          "parts": [
-            "console-estop"
-          ]
+            "torch-nozzle"
+          ],
+          "param": "copperAlloy"
         }
       ]
     },
@@ -291295,7 +291892,7 @@
       "id": "portable-ventilation-fan",
       "kit": "shipyard",
       "title": "Portable ventilation fan",
-      "description": "Axial ventilation fan in a square carry frame with a circular hub, four broad blades, and a floor stand. Editable yard-finish and component-material colors; includes fresh-coat and weathered-yard presets.",
+      "description": "Portable axial fan with an open circular duct, four pitched aluminum blades recessed between two grilles, a rear motor, and a square carry frame with rubber feet and a raised handle. Edit the overall scale, frame paint, grille steel and impeller aluminum, or choose fresh-coat and weathered-yard presets.",
       "category": "prop",
       "origin": "base",
       "tags": [
@@ -291318,7 +291915,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/shipyard/portable-ventilation-fan.kcad.ts",
       "preview": "/assets/shipyard-portable-ventilation-fan.png",
-      "sourceSha256": "63676ed4aa054a89cc6170fae39d80ec805d427ca95d57e86085ee326b5954cb",
+      "sourceSha256": "c1706d2e9dd32f7439ac80e2b23533225b2579c6d8d5b506d27717a5de1285ec",
       "triangleBudget": 1800,
       "params": [
         {
@@ -291334,31 +291931,39 @@
           "name": "yardPaint",
           "type": "color",
           "default": "#708984",
-          "label": "Yard finish"
+          "label": "Frame and shroud paint"
         },
         {
           "name": "structuralSteel",
           "type": "color",
-          "default": "#b6c1c4",
-          "label": "Structural steel"
+          "default": "#52636a",
+          "label": "Grille and structural steel"
+        },
+        {
+          "name": "impellerAluminum",
+          "type": "color",
+          "default": "#e3b769",
+          "label": "Impeller aluminum"
         }
       ],
       "presets": {
         "fresh-coat": {
           "yardPaint": "#8a9e9a",
-          "structuralSteel": "#d0d7d8"
+          "structuralSteel": "#414f56",
+          "impellerAluminum": "#bac9d0"
         },
         "weathered-yard": {
           "yardPaint": "#5d726e",
-          "structuralSteel": "#828d91"
+          "structuralSteel": "#828d91",
+          "impellerAluminum": "#ae8a56"
         }
       },
       "stats": {
-        "triangles": 332,
+        "triangles": 1512,
         "sizeM": [
-          1.18,
-          1.415,
-          0.83
+          0.49,
+          0.566,
+          0.274
         ],
         "minUpM": 0,
         "materials": 1
@@ -291368,26 +291973,65 @@
           "name": "yardPaint",
           "color": "#708984",
           "parts": [
-            "fan-frame",
-            "fan-blade-0",
-            "fan-blade-1",
-            "fan-blade-2",
-            "fan-blade-3"
+            "fan-shroud",
+            "rear-motor",
+            "skid--185",
+            "skid-185",
+            "upper-brace--75",
+            "upper-brace-75"
           ],
           "param": "yardPaint"
         },
         {
           "name": "structuralSteel",
-          "color": "#b6c1c4",
+          "color": "#52636a",
           "parts": [
+            "front-grille-ring-92",
+            "front-grille-ring-142",
+            "front-grille-ring-189",
+            "front-grille-spoke-45",
+            "front-grille-spoke-135",
+            "front-grille-spoke-225",
+            "front-grille-spoke-315",
+            "rear-grille-ring-92",
+            "rear-grille-ring-142",
+            "rear-grille-ring-189",
+            "rear-grille-spoke-45",
+            "rear-grille-spoke-135",
+            "rear-grille-spoke-225",
+            "rear-grille-spoke-315",
             "fan-hub",
-            "stand-leg-0",
-            "stand-leg-1",
-            "stand-leg-2",
-            "stand-leg-3",
+            "motor-shaft",
+            "motor-bracket-45",
+            "motor-bracket-135",
+            "motor-bracket-225",
+            "motor-bracket-315",
+            "handle-post--75",
+            "handle-post-75",
             "carry-handle"
           ],
           "param": "structuralSteel"
+        },
+        {
+          "name": "impellerAluminum",
+          "color": "#e3b769",
+          "parts": [
+            "fan-blade-0",
+            "fan-blade-1",
+            "fan-blade-2",
+            "fan-blade-3"
+          ],
+          "param": "impellerAluminum"
+        },
+        {
+          "name": "foot--185--112",
+          "color": "#252c2e",
+          "parts": [
+            "foot--185--112",
+            "foot--185-112",
+            "foot-185--112",
+            "foot-185-112"
+          ]
         }
       ]
     },
@@ -354646,7 +355290,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/water-treatment/vertical-turbine-pump.kcad.ts",
       "preview": "/assets/water-treatment-vertical-turbine-pump.png",
-      "sourceSha256": "cd6b62238fa8ec4d91dac4df74b6818606759b34a4a13217b31b35249d37243c",
+      "sourceSha256": "d0538d2cccafa302a0e071fe58fe6ab72c7d7714a233bc49d86db0e9b8bd90ae",
       "triangleBudget": 2800,
       "params": [
         {
@@ -354729,12 +355373,6 @@
             "head-lower-flange",
             "outlet-flange",
             "motor-pedestal",
-            "motor-cooling-rib-1",
-            "motor-cooling-rib-2",
-            "motor-cooling-rib-3",
-            "motor-cooling-rib-4",
-            "motor-cooling-rib-5",
-            "motor-cooling-rib-6",
             "terminal-cover"
           ],
           "param": "structuralSteel"
@@ -354778,6 +355416,12 @@
           "color": "#477d9b",
           "parts": [
             "motor-housing",
+            "motor-cooling-rib-1",
+            "motor-cooling-rib-2",
+            "motor-cooling-rib-3",
+            "motor-cooling-rib-4",
+            "motor-cooling-rib-5",
+            "motor-cooling-rib-6",
             "motor-fan-cowl",
             "terminal-box"
           ],

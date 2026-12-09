@@ -16,6 +16,8 @@
 
 import { CaptureSession } from '../capture/captureSession';
 import { Assembly } from '../capture/assembly';
+import { isAssemblyPartRef } from '../capture/assemblyParts';
+import { Scene } from '../validation/scene';
 import type { ApiContext, KernelCadApi } from '../api';
 import type { FeatureRecord } from '../../shared/intent/featureRecord';
 import type { ParamTable } from '../../shared/runtime/paramTable';
@@ -162,7 +164,10 @@ export async function runScriptCore(input: RunScriptCoreInput): Promise<RunScrip
   } catch (e) {
     throw withShapeMethodHint(e, [...publicNames(Shape.prototype, Sketch.prototype, PathBuilder.prototype), ...Object.keys(apiGlobals)]);
   }
+  assertAssemblyReturnIsFinalized(returnValue);
   returnValue = normalizeArrayReturnValue(returnValue, session, code);
+  returnValue = normalizeObjectReturnValue(returnValue, session);
+  assertPlainObjectMapReturnNotCad(returnValue);
   // The returned model counts as consumed; then give statement-form
   // transforms (`p.translate(…); use(p)`) their pre-immutable meaning.
   if (returnValue instanceof Shape) session.markConsumed(returnValue.id);
@@ -173,6 +178,50 @@ export async function runScriptCore(input: RunScriptCoreInput): Promise<RunScrip
     paramTable: session.paramTable,
     returnValue,
   };
+}
+
+/** A fluent `assembly.part(...).part(...)` expression returns an
+ *  AssemblyPartRef, and a bare `assembly(...)` returns an Assembly. Neither
+ *  is a lowerable model until `.model()` / `.solvedModel(...)` records the
+ *  assembly scene. Fail at the authoring boundary instead of letting mesh
+ *  consumers report an empty viewport with HTTP 200. */
+function assertAssemblyReturnIsFinalized(returnValue: unknown): void {
+  if (!(returnValue instanceof Assembly) && !isAssemblyPartRef(returnValue)) return;
+
+  invalidArgs({
+    api: '.kcad.ts script return value',
+    path: 'return value',
+    gotText: returnValue instanceof Assembly
+      ? `an unfinished Assembly '${returnValue.name}'`
+      : `an unfinished AssemblyPartRef '${returnValue.name}'`,
+    requires: 'a Shape or Scene returned by arm.model() or arm.solvedModel(...)',
+    example: 'return arm.model();',
+    hint: 'Call .model() on the assembly, or append .model() to a chained assembly.part(...) expression, before returning it.',
+  });
+}
+
+/** A plain object map containing non-Shape CAD values (`Scene`, `Assembly`,
+ *  `AssemblyPartRef`) cannot be lowered by `normalizeObjectReturnValue` and
+ *  would otherwise fall back to the tail path and drop bodies. Reject it at
+ *  the authoring boundary with an actionable diagnostic. */
+function assertPlainObjectMapReturnNotCad(returnValue: unknown): void {
+  if (!isPlainObject(returnValue)) return;
+  const cadEntries = Object.entries(returnValue).filter(([, value]) =>
+    value instanceof Scene
+    || value instanceof Assembly
+    || isAssemblyPartRef(value),
+  );
+  if (cadEntries.length === 0) return;
+  const preview = cadEntries.map(([key]) => key).slice(0, 6).join(', ');
+  const suffix = cadEntries.length > 6 ? ', ...' : '';
+  invalidArgs({
+    api: '.kcad.ts script return value',
+    path: 'return value',
+    gotText: `a plain object map ({ ${preview}${suffix} }) containing non-Shape CAD values`,
+    requires: 'a Shape, a Scene returned by arm.model() or arm.solvedModel(...), an array of Shapes, or a plain object map of Shapes',
+    example: "return assembly('model').part('a', partA).part('b', partB).model();",
+    hint: 'Return arm.model() or arm.solvedModel(...) (or a map/array whose values are Shapes) instead of wrapping an Assembly or Scene in an object.',
+  });
 }
 
 /** Convert a returned list of solids into the same named Scene shape used by
@@ -225,6 +274,44 @@ function normalizeArrayReturnValue(returnValue: unknown, session: CaptureSession
     assembly.part(name, shape);
   });
   return assembly.model();
+}
+
+/** Convert a returned `{ name: shape, ... }` map into a named Scene, one part
+ *  per key. Without this the map falls back to the last captured feature, so
+ *  the mesh path shows an empty viewport while BOM and review see every part.
+ *  Objects with no Shape values stay plain data; a mixed map is rejected. */
+function normalizeObjectReturnValue(returnValue: unknown, session: CaptureSession): unknown {
+  if (!isPlainObject(returnValue)) return returnValue;
+
+  const entries = Object.entries(returnValue);
+  const shapeKeys = entries.filter(([, value]) => value instanceof Shape).map(([key]) => key);
+  if (shapeKeys.length === 0) return returnValue;
+  if (shapeKeys.length !== entries.length) {
+    const badEntries = entries
+      .filter(([, value]) => !(value instanceof Shape))
+      .map(([key, value]) => `${key}: ${arrayEntryType(value)}`)
+      .join(', ');
+    invalidArgs({
+      api: '.kcad.ts script return value',
+      path: 'return value',
+      gotText: `mixed object: Shape keys ${shapeKeys.join(', ')}; non-Shape entries (${badEntries})`,
+      requires: 'each value of a multi-body object return to be a Shape',
+      example: 'return { base: baseShape, lid: lidShape };',
+      hint: 'Remove non-Shape values, or build an assembly and return arm.model().',
+    });
+  }
+
+  const assembly = new Assembly('script-return', session);
+  for (const [name, shape] of entries) assembly.part(name, shape as Shape);
+  return assembly.model();
+}
+
+/** Scripts may run in a separate realm, so its object literals inherit a
+ *  different `Object.prototype`: accept any prototype that ends the chain. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value) as object | null;
+  return proto === null || Object.getPrototypeOf(proto) === null;
 }
 
 function arrayEntryType(value: unknown): string {

@@ -89,6 +89,7 @@ export const CHEAT_SHEET_TAXONOMY: readonly CheatSheetGroup[] = [
       'extrudeRect', 'extrudeCircle', 'extrudePolygon', 'extrudeRoundedRect',
       'filletPolygon', 'prismSide', 'prismSideY', 'prismFront', 'prismPlan',
       'sheetMetal', 'sdf',
+      'structuralMember', 'weldmentFrame', 'gusset',
       'path', 'moveTo', 'lineTo', 'close', 'label', 'circle', 'slot', 'ellipse', 'ellipseArc',
       'tangentArc', 'threePointsArc', 'sagittaArc', 'bulgeArc', 'radiusArc',
       'tangentCircle', 'tangentLine',
@@ -98,8 +99,8 @@ export const CHEAT_SHEET_TAXONOMY: readonly CheatSheetGroup[] = [
   },
   {
     task: 'Add material',
-    blurb: 'Turn a profile into a solid, or grow one along a path.',
-    names: ['extrude', 'revolve', 'sweep', 'loft', 'variableSweep', 'helix', 'rib'],
+    blurb: 'Turn a profile into a solid, grow one along a path, or pad it onto a face.',
+    names: ['extrude', 'revolve', 'sweep', 'loft', 'variableSweep', 'helix', 'rib', 'pad'],
   },
   {
     task: 'Remove material',
@@ -114,7 +115,7 @@ export const CHEAT_SHEET_TAXONOMY: readonly CheatSheetGroup[] = [
   {
     task: 'Finish edges',
     blurb: 'Break edges, add draft, hollow out a wall or fill it with a lattice, fold sheet metal.',
-    names: ['fillet', 'filletIntersection', 'chamfer', 'draft', 'shell', 'lattice', 'offsetFaces', 'moveFaces', 'bend', 'flattenPattern'],
+    names: ['fillet', 'filletIntersection', 'chamfer', 'draft', 'shell', 'lattice', 'offsetFaces', 'moveFaces', 'bend', 'bead', 'flattenPattern'],
   },
   {
     task: 'Select geometry',
@@ -169,7 +170,7 @@ export const CHEAT_SHEET_TAXONOMY: readonly CheatSheetGroup[] = [
   },
   {
     task: 'Import & export',
-    blurb: 'Bring in vendor geometry, and write models back out.',
+    blurb: 'Bring in vendor geometry, and write models back out. Use native BREP for exact CrispCAD transfers and STEP for exact exchange with other CAD systems. [IGES import](features/iges-import.md) returns a validated faceted B-rep.',
     names: ['lib', 'toCompound'],
   },
   {

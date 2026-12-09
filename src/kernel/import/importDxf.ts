@@ -4,21 +4,20 @@
 //
 // DXF (`.dxf`) reader — 2D profiles only, pure TypeScript, no OCCT.
 //
-// WHAT A DXF ACTUALLY IS
-// ----------------------
-// A flat stream of (group code, value) pairs, two physical lines each: the
-// code on one line, its value on the next. Structure comes from sentinel
-// pairs — `0/SECTION`, `2/ENTITIES`, `0/ENDSEC` — not from nesting. That is
-// why every diagnostic here can quote a line number: the line number IS the
-// address of the data.
+// ASCII DXF is a flat stream of (group code, value) pairs on two physical
+// lines each; binary DXF stores the same pairs with typed binary values.
+// dxfBinary.ts decodes the latter and retains byte locations. Both formats
+// enter the same entity, contour and geometry pipeline below.
 //
 // WHAT WE READ
 // ------------
-//   LINE        straight segment
+//   LINE        straight segment with both endpoints in world XY
 //   ARC         centre/radius/start+end angle -> exact bulge arc
 //   CIRCLE      -> two exact 180° bulge arcs
 //   LWPOLYLINE  vertices with optional per-vertex BULGE (group code 42)
-//   POLYLINE    the pre-R13 form: a header entity plus VERTEX children
+//   POLYLINE    a header plus VERTEX children; straight 3D polylines use
+//               Z = 0 coordinates in model space or in their block definition
+//   SOLID       a flat, zero-thickness triangular or quadrilateral profile
 //   HATCH       closed planar polyline boundary paths; nested paths become holes
 //               and islands per the hatch style (dxfHatch.ts); pattern styling
 //               is ignored
@@ -32,9 +31,9 @@
 //               placed by an exact affine map (dxfInsert.ts); arcs under a
 //               non-uniform scale become exact rational elliptical arcs
 //
-// ARC, CIRCLE, LWPOLYLINE and POLYLINE coordinates are in the Object
-// Coordinate System of their extrusion direction: -Z is mirrored into world
-// X, and a direction off the Z axis is refused (dxfOcs.ts).
+// ARC, CIRCLE, LWPOLYLINE, 2D POLYLINE, SOLID and HATCH coordinates are in the
+// Object Coordinate System of their extrusion direction: -Z is mirrored into
+// world X, and a direction off the Z axis is refused (dxfOcs.ts).
 //
 // The bulge on a polyline vertex is `tan(includedAngle / 4)` — the same
 // number, same sign convention, that `SketchCommand.bulgeArc` carries. It is
@@ -43,21 +42,21 @@
 //
 // WHAT WE REFUSE, AND WHY IT IS A REFUSAL
 // ---------------------------------------
-// Non-XY ELLIPSE, external-reference blocks, 3DFACE, SOLID and anything
+// Non-XY entities, external-reference blocks, 3DFACE and anything
 // unrecognised are refused: each carries profile geometry, so skipping it
 // would hand back a profile missing a piece with no indication. HATCH is
 // accepted with planar closed polyline paths and edge paths of line,
-// circular-arc, elliptic-arc and spline edges (dxfHatch.ts); elliptic-arc
-// edges that end off the ellipse axes, fit-point-only spline edges and
-// crossing paths are refused.
+// circular-arc, elliptic-arc and spline edges (dxfHatch.ts); ambiguous
+// elliptic-arc boundaries, fit-point-only spline edges and crossing paths
+// are refused.
 // SPLINE is accepted only when its planar control points and knots define a
 // continuous curve, or when it is a cubic with fit points only.
 // Non-cubic fit-point-only, nonplanar and discontinuous SPLINE entities, and
 // closed SPLINEs whose control net does not wrap, still fail closed rather
 // than being approximated.
 //
-// Only entities that are provably annotation — TEXT, DIMENSION, POINT and
-// friends — are skipped, with the count returned to the caller.
+// The importer reads model space. Paper-space entities and model-space
+// annotations are skipped, with the count returned to the caller.
 
 import {
   assembleRegions,
@@ -72,7 +71,8 @@ import { fitPointSpline, validateSplinePlanarity } from './dxfSplineFit';
 import { mirrorSegments, ocsSign } from './dxfOcs';
 import { blockDefinitions, placeInsert, resolveInsertBlock, skipAttributes, type BlockDefinition } from './dxfInsert';
 import { hatchSegments } from './dxfHatch';
-import { DxfParseError, get, num, polylineSegments, require, values, type EntityBlock, type Pair, type PolyVertex } from './dxfPairs';
+import { applicationDataEnd, DxfParseError, get, num, polylineSegments, require, values, type EntityBlock, type Pair, type PolyVertex } from './dxfPairs';
+import { isBinaryDxf, parseBinaryDxf } from './dxfBinary';
 
 export { DxfParseError, type DxfParseFailure } from './dxfPairs';
 import { MM_PER_UNIT, isLengthUnit, LENGTH_UNIT_NAMES, type LengthUnit } from './lengthUnits';
@@ -96,7 +96,7 @@ export interface DxfImportResult {
   unitScale: number;
   /** How that scale was decided — `$INSUNITS=4 (mm)`, `opts.units=in`, or the assumption. */
   unitSource: string;
-  /** Annotation entities that carried no profile geometry and were skipped. */
+  /** Paper-space and annotation entities skipped during import. */
   ignoredEntities: string[];
   duplicatesDropped: number;
   degeneratesDropped: number;
@@ -213,6 +213,8 @@ function sectionBlocks(pairs: readonly Pair[], section: string): EntityBlock[] |
       if (type === 'ENDSEC') break;
       current = { type, body: [], line: p.line };
       blocks.push(current);
+    } else if (current && p.code === 102 && p.value.trim().startsWith('{')) {
+      i = applicationDataEnd(pairs, i, current.type);
     } else if (current) {
       current.body.push(p);
     }
@@ -230,6 +232,32 @@ function entityBlocks(pairs: readonly Pair[]): EntityBlock[] {
     );
   }
   return blocks;
+}
+
+/** Exclude drawing layouts before expanding blocks or assembling contours. */
+function modelSpaceEntities(blocks: readonly EntityBlock[]) {
+  const entities: EntityBlock[] = [];
+  const ignored: string[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (!isPaperSpaceEntity(b)) {
+      entities.push(b);
+      continue;
+    }
+
+    ignored.push(`${b.type} (line ${b.line}) in paper space`);
+    // Legacy VERTEX and ATTRIB entries can omit group 67. Their parent owns the sequence.
+    if (b.type === 'POLYLINE') {
+      while (blocks[i + 1]?.type === 'VERTEX') i++;
+      if (blocks[i + 1]?.type === 'SEQEND') i++;
+    }
+    if (b.type === 'INSERT') i = skipAttributes(blocks, i, ignored, ' in paper space');
+  }
+  return { entities, ignored };
+}
+
+function isPaperSpaceEntity(b: EntityBlock): boolean {
+  return Number(get(b.body, 67)?.value) === 1;
 }
 
 interface SplineDefinition {
@@ -539,6 +567,66 @@ function lwpolylineVertices(body: readonly Pair[], line: number, s: number): Pol
   return verts;
 }
 
+function lineSegment(b: EntityBlock, scale: number): ImportSegment {
+  const start = get(b.body, 30);
+  const end = get(b.body, 31);
+  const startZ = start ? num(start, 'LINE', 30) : 0;
+  const endZ = end ? num(end, 'LINE', 31) : 0;
+  if (Math.max(Math.abs(startZ), Math.abs(endZ)) > 1e-9) {
+    throw new DxfParseError(
+      'unsupported-entity',
+      `LINE at line ${b.line}: start/end Z values (${startZ}, ${endZ}) leave the XY plane. ` +
+        'Flatten the profile to Z=0 in the source tool.',
+    );
+  }
+  const x0 = num(require(b.body, 10, 'LINE', b.line), 'LINE', 10) * scale;
+  const y0 = num(require(b.body, 20, 'LINE', b.line), 'LINE', 20) * scale;
+  const x1 = num(require(b.body, 11, 'LINE', b.line), 'LINE', 11) * scale;
+  const y1 = num(require(b.body, 21, 'LINE', b.line), 'LINE', 21) * scale;
+  return { x0, y0, x1, y1, source: `LINE (line ${b.line})` };
+}
+
+function validateOcsElevation(b: EntityBlock, code: number, field: string): void {
+  const pair = get(b.body, code);
+  const z = pair ? num(pair, b.type, code) : 0;
+  if (Math.abs(z) > 1e-9) {
+    throw new DxfParseError(
+      'unsupported-entity',
+      `${b.type} at line ${b.line}: ${field} ${z} in object coordinates puts the curve outside the XY plane. ` +
+        'Flatten the profile to Z=0 in the source tool.',
+    );
+  }
+}
+
+function planarPolylineSign(b: EntityBlock): 1 | -1 {
+  validateOcsElevation(b, b.type === 'LWPOLYLINE' ? 38 : 30, 'elevation');
+  return ocsSign(b.body, b.type, b.line);
+}
+
+function solidSegments(b: EntityBlock, scale: number): ImportSegment[] {
+  const thicknessPair = get(b.body, 39);
+  const thickness = thicknessPair ? num(thicknessPair, b.type, 39) : 0;
+  if (thickness !== 0) {
+    throw new DxfParseError(
+      'unsupported-entity',
+      `SOLID at line ${b.line}: thickness ${thickness} puts geometry outside the XY plane. ` +
+        'Set thickness to zero in the source tool.',
+    );
+  }
+  const sign = ocsSign(b.body, b.type, b.line);
+  // DXF stores the last two corners in reverse perimeter order.
+  const vertices = [0, 1, 3, 2].map(index => {
+    validateOcsElevation(b, 30 + index, `corner ${index + 1} Z`);
+    const coordinate = (code: number) => num(require(b.body, code, b.type, b.line), b.type, code) * scale;
+    return { x: coordinate(10 + index), y: coordinate(20 + index), bulge: 0 };
+  });
+  // A triangle repeats the third corner as its fourth corner in the file.
+  if (vertices[2].x === vertices[3].x && vertices[2].y === vertices[3].y) vertices.pop();
+  if (new Set(vertices.map(({ x, y }) => `${x},${y}`)).size !== vertices.length) {
+    throw new DxfParseError('malformed-entity', `SOLID at line ${b.line}: the outline repeats a corner.`);
+  }
+  return mirrorSegments(polylineSegments(vertices, true, b.type, b.line), sign);
+}
 
 /**
  * Parse DXF text into closed regions.
@@ -550,32 +638,31 @@ function lwpolylineVertices(body: readonly Pair[], line: number, s: number): Pol
  */
 function segmentsForSimpleEntity(
   b: EntityBlock,
-  scale: number,
-  tolerance: number,
+  { scale, tolerance }: ReadContext,
 ): { closed: ImportSegment[][]; open: ImportSegment[]; faces?: ImportFace[] } | null {
   switch (b.type) {
     case 'SPLINE':
       return splineSegments(b, scale, tolerance);
-    case 'LINE': {
-      const x0 = num(require(b.body, 10, 'LINE', b.line), 'LINE', 10) * scale;
-      const y0 = num(require(b.body, 20, 'LINE', b.line), 'LINE', 20) * scale;
-      const x1 = num(require(b.body, 11, 'LINE', b.line), 'LINE', 11) * scale;
-      const y1 = num(require(b.body, 21, 'LINE', b.line), 'LINE', 21) * scale;
-      return { closed: [], open: [{ x0, y0, x1, y1, source: `LINE (line ${b.line})` }] };
-    }
+    case 'LINE':
+      return { closed: [], open: [lineSegment(b, scale)] };
     case 'ARC':
+      validateOcsElevation(b, 30, 'center Z');
       return { closed: [], open: mirrorSegments(arcSegments(b.body, b.line, scale), ocsSign(b.body, b.type, b.line)) };
     case 'CIRCLE':
+      validateOcsElevation(b, 30, 'center Z');
       return { closed: [mirrorSegments(circleSegments(b.body, b.line, scale), ocsSign(b.body, b.type, b.line))], open: [] };
     case 'ELLIPSE':
       return ellipseSegments(b, scale);
+    case 'SOLID':
+      return { closed: [solidSegments(b, scale)], open: [] };
     case 'HATCH':
       return hatchSegments(b, scale);
     case 'LWPOLYLINE': {
+      const sign = planarPolylineSign(b);
       const verts = lwpolylineVertices(b.body, b.line, scale);
       const flags = get(b.body, 70);
       const isClosed = flags !== undefined && (Number(flags.value.trim()) & 1) === 1;
-      const segs = mirrorSegments(polylineSegments(verts, isClosed, 'LWPOLYLINE', b.line), ocsSign(b.body, b.type, b.line));
+      const segs = mirrorSegments(polylineSegments(verts, isClosed, 'LWPOLYLINE', b.line), sign);
       return isClosed ? { closed: [segs], open: [] } : { closed: [], open: segs };
     }
     default:
@@ -583,32 +670,64 @@ function segmentsForSimpleEntity(
   }
 }
 
-function consumePolyline(blocks: readonly EntityBlock[], i: number, scale: number): { closed: ImportSegment[][]; open: ImportSegment[]; nextIndex: number } {
-  const b = blocks[i];
-  // Pre-R13 form: the vertices are sibling VERTEX entities that follow,
-  // terminated by SEQEND. Consume them here and skip past.
-  const flags = get(b.body, 70);
-  const flagVal = flags === undefined ? 0 : Number(flags.value.trim());
-  if ((flagVal & 8) !== 0 || (flagVal & 64) !== 0) {
+function worldXYPolylineVertex(vertex: EntityBlock, scale: number): PolyVertex {
+  const entity = '3D POLYLINE VERTEX';
+  const coordinate = (code: number) => num(require(vertex.body, code, entity, vertex.line), entity, code);
+  const z = coordinate(30);
+  if (Math.abs(z) > 1e-9) {
     throw new DxfParseError(
       'unsupported-entity',
-      `POLYLINE at line ${b.line}: flags=${flagVal} marks it as a 3D polyline or polygon mesh. ` +
-        'Only planar 2D polylines can become a Sketch; flatten it in the source tool.',
+      `3D POLYLINE VERTEX at line ${vertex.line}: world Z ${z} leaves the XY plane. Flatten the profile to Z=0 in the source tool.`,
+    );
+  }
+  const bulge = get(vertex.body, 42);
+  if (bulge && num(bulge, '3D POLYLINE VERTEX', 42) !== 0) {
+    throw new DxfParseError('malformed-entity', `3D POLYLINE VERTEX at line ${vertex.line}: straight 3D polyline segments cannot have a bulge.`);
+  }
+  return { x: coordinate(10) * scale, y: coordinate(20) * scale, bulge: 0 };
+}
+
+function objectPolylineVertex(vertex: EntityBlock, scale: number): PolyVertex {
+  const { body, line } = vertex;
+  const bulge = get(body, 42);
+  return {
+    x: num(require(body, 10, 'VERTEX', line), 'VERTEX', 10) * scale,
+    y: num(require(body, 20, 'VERTEX', line), 'VERTEX', 20) * scale,
+    bulge: bulge ? num(bulge, 'VERTEX', 42) : 0,
+  };
+}
+
+function consumePolyline(blocks: readonly EntityBlock[], i: number, scale: number): { closed: ImportSegment[][]; open: ImportSegment[]; nextIndex: number } {
+  const b = blocks[i];
+  const flags = get(b.body, 70);
+  const flagVal = flags ? num(flags, 'POLYLINE', 70) : 0;
+  const is3d = (flagVal & 8) !== 0;
+  if ((flagVal & (16 | 64)) !== 0) {
+    throw new DxfParseError(
+      'unsupported-entity',
+      `POLYLINE at line ${b.line}: flags=${flagVal} marks it as a mesh. Export its planar boundary as a polyline in the source tool.`,
+    );
+  }
+  if (is3d && (flagVal & (2 | 4)) !== 0) {
+    throw new DxfParseError(
+      'unsupported-entity',
+      `POLYLINE at line ${b.line}: 3D polyline profiles must use straight segments. ` +
+        'Export the planar boundary as a 2D polyline or a straight 3D polyline.',
     );
   }
   const verts: PolyVertex[] = [];
+  const readVertex = is3d ? worldXYPolylineVertex : objectPolylineVertex;
   let j = i + 1;
   for (; j < blocks.length && blocks[j].type === 'VERTEX'; j++) {
-    const vb = blocks[j].body;
-    verts.push({
-      x: num(require(vb, 10, 'VERTEX', blocks[j].line), 'VERTEX', 10) * scale,
-      y: num(require(vb, 20, 'VERTEX', blocks[j].line), 'VERTEX', 20) * scale,
-      bulge: get(vb, 42) ? num(get(vb, 42) as Pair, 'VERTEX', 42) : 0,
-    });
+    verts.push(readVertex(blocks[j], scale));
   }
-  if (j < blocks.length && blocks[j].type === 'SEQEND') j++;
+  if (blocks[j]?.type === 'SEQEND') j++;
+  else if (is3d) {
+    throw new DxfParseError('malformed-entity', `POLYLINE at line ${b.line}: 3D polyline vertex sequence is missing SEQEND.`);
+  }
   const isClosed = (flagVal & 1) === 1;
-  const segs = mirrorSegments(polylineSegments(verts, isClosed, 'POLYLINE', b.line), ocsSign(b.body, b.type, b.line));
+  const sign = is3d ? 1 : planarPolylineSign(b);
+  const segs = mirrorSegments(polylineSegments(verts, isClosed, 'POLYLINE', b.line), sign);
   return { closed: isClosed ? [segs] : [], open: isClosed ? [] : segs, nextIndex: j - 1 };
 }
 
@@ -623,8 +742,8 @@ function throwUnsupportedEntity(b: EntityBlock): never {
     default:
       throw new DxfParseError(
         'unsupported-entity',
-    `${b.type} at line ${b.line}: unsupported DXF entity. CrispCAD reads LINE, ARC, CIRCLE, planar ELLIPSE, ` +
-          'LWPOLYLINE, POLYLINE, INSERT, closed polyline HATCH boundaries, and clamped continuous planar SPLINE for 2D profiles; anything else is refused rather than dropped, ' +
+      `${b.type} at line ${b.line}: unsupported DXF entity. CrispCAD reads LINE, ARC, CIRCLE, planar ELLIPSE, ` +
+      'LWPOLYLINE, POLYLINE, planar SOLID, INSERT, closed HATCH boundaries, and continuous planar SPLINE for 2D profiles; anything else is refused rather than dropped, ' +
           'because a dropped entity leaves a hole in the profile with no indication.',
       );
   }
@@ -650,7 +769,7 @@ function collectEntities(blocks: readonly EntityBlock[], ctx: ReadContext, note:
   const out: Collected = { closed: [], open: [], faces: [], ignoredEntities: [] };
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    const simple = segmentsForSimpleEntity(b, ctx.scale, ctx.tolerance);
+    const simple = segmentsForSimpleEntity(b, ctx);
     if (simple) {
       out.closed.push(...simple.closed);
       out.open.push(...simple.open);
@@ -694,12 +813,7 @@ function consumeInsert(blocks: readonly EntityBlock[], i: number, ctx: ReadConte
   return skipAttributes(blocks, i, out.ignoredEntities, note);
 }
 
-export function importDxfText(text: string, opts: ImportDxfOptions = {}): DxfImportResult {
-  if (text.trim().length === 0) {
-    throw new DxfParseError('empty', 'DXF payload is empty.');
-  }
-
-  const pairs = tokenize(text);
+function importDxfPairs(pairs: readonly Pair[], opts: ImportDxfOptions): DxfImportResult {
   if (pairs.length === 0) {
     throw new DxfParseError('not-dxf', 'DXF payload contains no group-code/value pairs.');
   }
@@ -711,7 +825,8 @@ export function importDxfText(text: string, opts: ImportDxfOptions = {}): DxfImp
     definitions: blockDefinitions(sectionBlocks(pairs, 'BLOCKS')),
     stack: [],
   };
-  const { closed, open, faces, ignoredEntities } = collectEntities(entityBlocks(pairs), ctx, '');
+  const modelSpace = modelSpaceEntities(entityBlocks(pairs));
+  const { closed, open, faces, ignoredEntities } = collectEntities(modelSpace.entities, ctx, '');
 
   let assembled;
   try {
@@ -720,17 +835,45 @@ export function importDxfText(text: string, opts: ImportDxfOptions = {}): DxfImp
       { tolerance: opts.tolerance ?? DEFAULT_DXF_TOLERANCE },
     );
   } catch (e) {
-    if (e instanceof ContourError) throw new DxfParseError('contour', e.message);
-    throw e;
+    if (!(e instanceof ContourError)) throw e;
+    if (e.reason === 'no-geometry' && modelSpace.ignored.length > 0) {
+      throw new DxfParseError('contour', 'no usable 2D model-space geometry: paper-space layout entities were skipped. Move the desired profile to model space and re-export.');
+    }
+    throw new DxfParseError('contour', e.message);
   }
 
   return {
     regions: assembled.regions,
     unitScale: scale,
     unitSource,
-    ignoredEntities,
+    ignoredEntities: [...modelSpace.ignored, ...ignoredEntities],
     duplicatesDropped: assembled.duplicatesDropped,
     degeneratesDropped: assembled.degeneratesDropped,
     gapsClosed: assembled.gapsClosed,
   };
+}
+
+export function importDxfText(text: string, opts: ImportDxfOptions = {}): DxfImportResult {
+  if (text.trim().length === 0) {
+    throw new DxfParseError('empty', 'DXF payload is empty.');
+  }
+  return importDxfPairs(tokenize(text), opts);
+}
+
+/** Read ASCII or binary DXF bytes through the same profile and unit pipeline. */
+export function importDxfBytes(bytes: Uint8Array, opts: ImportDxfOptions = {}): DxfImportResult {
+  if (bytes.length === 0) throw new DxfParseError('empty', 'DXF payload is empty.');
+  if (!isBinaryDxf(bytes)) return importDxfText(new TextDecoder().decode(bytes), opts);
+
+  const { pairs, byteOffsetsByRecord } = parseBinaryDxf(bytes);
+  try {
+    return importDxfPairs(pairs, opts);
+  } catch (error) {
+    if (!(error instanceof DxfParseError)) throw error;
+    const message = error.message.replace(/\bline (\d+)\b/g, (match, lineText: string) => {
+      const byteOffset = byteOffsetsByRecord.get(Number(lineText));
+      return byteOffset === undefined ? match : `byte offset ${byteOffset}`;
+    });
+    throw new DxfParseError(error.reason, message);
+  }
 }

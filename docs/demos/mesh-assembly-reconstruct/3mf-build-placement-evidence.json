@@ -1,0 +1,79 @@
+{
+  "archive": {
+    "sha256": "87665053d676c8ee6fdebacf81e3fff2d0065a0090187b5abe29c9f936015bbd",
+    "unit": "centimeter",
+    "componentTransform": "1 0 0 0 1 0 0 0 1 1 0 0",
+    "itemTransform": "0 1 0 -1 0 0 0 0 1 8 2 1",
+    "guideTriangles": 1020,
+    "pinTriangles": 2008
+  },
+  "args": [
+    "reconstruct",
+    "placed-guide.3mf",
+    "--strict",
+    "--json",
+    "-o",
+    "rebuilt.kcad.ts"
+  ],
+  "mcp": {
+    "tool": "mesh_to_features",
+    "args": {
+      "file": "placed-guide.3mf",
+      "max_triangles": 1200
+    },
+    "matchesCliScriptAndFidelity": true
+  },
+  "sectionZ": 25,
+  "recompute": {
+    "min": [
+      44,
+      30,
+      10
+    ],
+    "max": [
+      80,
+      70,
+      40
+    ],
+    "dimensions": [
+      36,
+      40,
+      30
+    ],
+    "hole": {
+      "kind": "blind",
+      "diameterMm": 6,
+      "depthMm": 10,
+      "mouthMm": [
+        70,
+        70,
+        25
+      ]
+    },
+    "scriptSha256": "165ea5725c48420ee9df7376a1cd9dd104f644cc5f9a645808a733975507cc73"
+  },
+  "fidelity": {
+    "maxDeviationMm": 3.157551506391841e-11,
+    "rmsMm": 2.0732908548715215e-12,
+    "volumeIoU": 1,
+    "verdict": "faithful",
+    "thresholds": {
+      "minIoU": 0.98,
+      "maxDeviationMm": 0.25,
+      "approximateIoU": 0.85
+    },
+    "meshVolumeMm3": 42966.735790984974,
+    "reconstructedVolumeMm3": 42966.735790984974,
+    "pass": 0
+  },
+  "video": {
+    "width": 1280,
+    "height": 720,
+    "fps": 24,
+    "secondsPerFrame": 5,
+    "crf": 24,
+    "codec": "H.264",
+    "pixelFormat": "yuv420p",
+    "sha256": "64e28251e2f9a9ab2a3eb49aaf20b3afc8b23c24d163a61862d0971ad0690029"
+  }
+}

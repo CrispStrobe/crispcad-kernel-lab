@@ -34,7 +34,8 @@ import type { HermiteEndpoint } from '../kernel/geometry/hermiteG2';
 import type { SketchModule } from './sketch/index';
 import type { FontPath } from '../shared/fonts/fontPath';
 import type { FromStepOptions } from './parts/fromSTEP';
-import type { From3MFOptions, FromSTLOptions, MeshFromGLBOptions } from './parts/fromMeshFormats';
+import type { FromNativeCADOptions } from './parts/fromNativeCAD';
+import type { From3MFOptions, FromIGESOptions, FromOBJOptions, FromPLYOptions, FromSTLOptions, MeshFromGLBOptions } from './parts/fromMeshFormats';
 import type { FetchPartOpts } from './parts/fetchPart';
 import type { FindPartOpts, FindPartResult } from './parts/findPart';
 import type { StandardParts } from './parts/standardParts';
@@ -76,6 +77,14 @@ import { makeThreadMethods } from './apiThreadMethods';
 import type { IsoThreadInfo, ThreadedRodOptions } from './apiThreadMethods';
 import { makePipeMethod, type PipeOptions } from './apiPipeMethods';
 import { makeRibMethod, type RibOptions, type RibPoint } from './apiRibMethod';
+import {
+  makeWeldmentMethods,
+  type GussetOptions,
+  type StructuralMemberOptions,
+  type WeldmentFrameOptions,
+  type WeldmentFrameResult,
+  type WeldmentMemberSpec,
+} from './apiWeldmentMethods';
 import { makeSpurGearPairMethod } from './apiSpurGearPair';
 import type { SpurGearPair, SpurGearPairOptions } from './spurGearPair';
 
@@ -89,11 +98,20 @@ export interface ApiContext {
 export interface PartsLib {
   /**
    * Import a STEP file. Length units are normalized to millimetres.
-   * Native SolidWorks `.sldprt`/`.sldasm` files are refused — export to
-   * STEP AP214/AP242 first. Pass `opts.solid` to pick one body from a
-   * multi-body file.
+   * Native SolidWorks `.sldprt` files use `fromNativeCAD` instead. Pass
+   * `opts.solid` to pick one body from a multi-body file.
    */
   fromSTEP(path: string, opts?: FromStepOptions): Promise<Shape>;
+  /**
+   * Import a native SolidWorks part through the local cadmpeg converter and
+   * the exact STEP B-rep reader. Requires cadmpeg 0.6.12 or newer on PATH, or
+   * `KERNELCAD_CADMPEG_BIN` set to its executable. Only `.sldprt` parts are
+   * accepted; assemblies and other native CAD formats are refused.
+   * `opts.solid` selects one zero-based body from a multi-solid part. This
+   * translates geometry, not the source feature history; invalid or
+   * non-solid output fails without a mesh fallback.
+   */
+  fromNativeCAD(path: string, opts?: FromNativeCADOptions): Promise<Shape>;
   /**
    * Import an OCCT native BREP file. Exact analytic surfaces + full topology
    * (no schema translation, no tessellation) — the result is a true B-rep
@@ -108,17 +126,46 @@ export interface PartsLib {
    * refs, hole detection) will not behave as they do on STEP/BREP input.
    * Prefer `fromSTEP`/`fromBREP` when the source is available.
    *
-   * A non-watertight mesh is refused unless `opts.allowOpen` is set.
+   * A non-watertight mesh is refused unless `opts.allowOpen` is set. A sealed
+   * void (an inward-facing shell inside an outward-facing one) stays a void of
+   * the solid around it.
    */
   fromSTL(path: string, opts?: FromSTLOptions): Promise<Shape>;
   /**
    * Import core 3MF mesh objects, including nested component instances made
    * from mesh leaves. Applies component/build transforms and converts declared
    * units to mm, preserving each mesh instance as a separate validated
-   * faceted B-rep solid. Required extensions, non-mesh resources, multi-shell
-   * objects, and open or non-manifold meshes are refused.
+   * faceted B-rep solid. Production-extension (`p:path`) components in other
+   * model parts are resolved. Other required extensions, non-mesh resources,
+   * open or non-manifold meshes are refused. A mesh object may contain
+   * separate outward-facing solids and inward-facing shells recognized as
+   * sealed voids by strict bounds nesting and a point-in-shell test. The
+   * resulting B-rep must pass OCCT validity checks. Shell-to-shell triangle
+   * intersections are not separately tested. Touching/overlapping outer
+   * bounds, nested void bounds, and zero-volume shells are refused.
    */
   from3MF(path: string, opts?: From3MFOptions): Promise<Shape>;
+  /**
+   * Import a Wavefront OBJ polygon mesh as validated faceted B-rep solids.
+   * OBJ has no unit, so coordinates are read as mm. Polygon faces are split
+   * into triangles in their own plane, so non-convex n-gons keep their shape;
+   * non-planar or self-intersecting polygons are refused. Open, non-manifold
+   * and inward-facing meshes are refused, as are point, line and free-form
+   * statements. Separate shells and sealed voids follow the 3MF rules.
+   */
+  fromOBJ(path: string, opts?: FromOBJOptions): Promise<Shape>;
+  /** Import a closed ASCII or binary PLY polygon mesh as validated faceted B-rep solids. */
+  fromPLY(path: string, opts?: FromPLYOptions): Promise<Shape>;
+  /**
+   * Import IGES geometry by tessellating it and sewing the triangles into a
+   * validated faceted B-rep solid. Coordinates are converted to mm; open,
+   * non-manifold and inward-facing results are refused. Analytic source
+   * surfaces, names and assembly relations are not retained. Use STEP/BREP
+   * when exact analytic geometry is required. Tessellation is controlled by
+   * `linearDeflectionMm` / `angularDeflectionRad`; `maxTriangles` bounds the
+   * subsequent B-rep sewing work.
+   */
+  fromIGES(path: string, opts?: FromIGESOptions): Promise<Shape>;
   /** Import full-detail STL triangles as a display-only body, without BRep sewing. */
   meshFromSTL(path: string): Promise<Shape>;
   /**
@@ -126,12 +173,16 @@ export interface PartsLib {
    * intact. Node transforms are flattened, glTF Y-up is rotated to CrispCAD
    * Z-up, and each primitive keeps its own PBR material (a PCB assembly keeps
    * solder mask, copper, gold pads and component bodies). Units come from
-   * `asset.extras.kernelcad.units` or the raw extent; override with `opts`.
+   * `asset.extras.kernelcad.units`, else a pre-0.17 kernelCAD export keeps its
+   * raw millimetres, else the glTF metre default; override with `opts`. The
+   * decision is recorded on the shape metadata as `units`, `unitScale` and
+   * `unitSource` ('option' | 'extras' | 'legacy-kernelcad' | 'gltf-default').
    * No BRep: booleans, volume and solid exports are unavailable.
    */
   meshFromGLB(path: string, opts?: MeshFromGLBOptions): Promise<Shape>;
   /**
-   * Import a 2D DXF drawing as closed profiles.
+   * Import an ASCII or binary 2D DXF drawing as closed profiles. Binary DXF
+   * group codes and typed values are decoded before the shared profile parser.
    *
    * Returns `Sketch[]` ALWAYS — largest enclosed area first — because a
    * drawing routinely holds an outline plus its holes, and nothing in the
@@ -142,11 +193,18 @@ export interface PartsLib {
    * planar HATCH boundaries (polyline paths, or edge paths of line,
    * circular-arc, elliptic-arc and spline edges), and clamped continuous
    * planar SPLINE entities with control points and knots. HATCH bulges and
-   * arc edges map to exact arcs, elliptic-arc and spline edges to exact NURBS;
-   * a multi-path HATCH keeps its declared holes, so each filled area is ONE
-   * sketch with its inner paths as holes. Elliptic-arc HATCH edges that end
-   * off the ellipse axes, fit-point-only spline edges, crossing and
-   * out-of-plane hatches are refused.
+   * arc edges map to exact arcs, elliptic-arc and spline edges to exact NURBS.
+   * An omitted HATCH spline control-point weight defaults to 1.
+   * Straight 3D POLYLINE vertices must lie at Z = 0 in model space or in
+   * their block definition. Flat INSERTs place block polylines in world XY.
+   * A triangular or quadrilateral SOLID becomes one profile if its corners
+   * lie in XY and its thickness is zero. Both Z normals are supported.
+   * A multi-path HATCH keeps its declared holes, so each filled area is ONE
+   * sketch with its inner paths as holes. Partial elliptic arcs with
+   * off-axis endpoints are resolved by boundary closure. Ambiguous arcs,
+   * fit-point-only spline edges, crossing and out-of-plane hatches are refused.
+   * Zero-elevation HATCH boundaries support both Z normals. A -Z normal
+   * reflects the stored profile across world X = 0, including curved holes.
    * Full and partial planar ellipses and supported splines are exact rational
    * NURBS geometry; periodic and unclamped knot vectors are clamped exactly.
    * A cubic SPLINE with fit points only is interpolated through its fit
@@ -571,13 +629,16 @@ export interface KernelCadApi {
 
   /**
    * NURBS Slice C: build the shipped filling surface: one NURBS face through
-   * 4 boundary curves. The 4 curves must be passed in exact loop order:
-   *   curves[0] = bottom, curves[1] = right, curves[2] = top, curves[3] = left.
-   * Adjacent endpoints must coincide within 1e-6 mm (the kernel emits
-   * `feature.surface-from-boundary.corner-mismatch` otherwise).
+   * a closed loop of 3 or more boundary curves. Pass the curves in exact loop
+   * (walk) order; each curve must start where the previous one ends, and the
+   * last must end where the first starts. Adjacent endpoints must coincide
+   * within 1e-6 mm (the kernel emits
+   * `feature.surface-from-boundary.corner-mismatch` otherwise). Four curves
+   * keep the historical bottom/right/top/left order; a triangle is three
+   * curves, a pentagon five, and so on.
    *
-   * `opts.continuity` is either a single grade applied to all 4 edges, or an
-   * array of 4 grades (one per edge). Maps to OCCT's `GeomAbs_C0/C1/C2` on
+   * `opts.continuity` is either a single grade applied to every edge, or an
+   * array with one grade per curve. Maps to OCCT's `GeomAbs_C0/C1/C2` on
    * `BRepOffsetAPI_MakeFilling.Add_1(edge, order, true)`. `opts.sampling`
    * controls `NbPtsOnCur` (defaults to 15 at lower time).
    *
@@ -585,7 +646,7 @@ export interface KernelCadApi {
    * solid, or `.toShape()` to wrap as a zero-volume single-face shell.
    */
   surfaceFromBoundary(
-    curves: [Curve3D, Curve3D, Curve3D, Curve3D],
+    curves: Curve3D[],
     opts?: {
       continuity?: 'C0' | 'C1' | 'C2' | ('C0' | 'C1' | 'C2')[];
       sampling?: number;
@@ -844,6 +905,30 @@ export interface KernelCadApi {
   tubeSpec(spec: TubeSpec): { id: FeatureId; metadata: TubeSpecMetadata };
 
   /**
+   * Extrude a standard structural profile (square/rect/round tube, angle,
+   * C-channel, flat bar) along a 3D centerline `from -> to` with optional up
+   * orientation, extensions, and half-space end trim planes.
+   */
+  structuralMember(from: Vec3, to: Vec3, opts: StructuralMemberOptions): Shape;
+
+  /**
+   * Build a structural weldment frame from member centerlines, automatically
+   * detecting shared corners and T-junctions for miter or butt trimming and
+   * returning individual members, a cut list, and a combined Shape.
+   */
+  weldmentFrame(
+    members: readonly WeldmentMemberSpec[],
+    opts?: WeldmentFrameOptions,
+  ): WeldmentFrameResult;
+
+  /**
+   * Triangular structural corner gusset plate anchored at `corner`, spanning
+   * `legA` along `dirA` and `legB` along `dirB`, with optional inner-corner
+   * weld relief and tip chamfer.
+   */
+  gusset(corner: Vec3, dirA: Vec3, dirB: Vec3, opts: GussetOptions): Shape;
+
+  /**
    * Mechanism-delivery joint helpers.
    *
    * `joint.clevis({ parentBody, childBody, axis, pivotParent, ... })` builds
@@ -972,6 +1057,7 @@ export function createModelingApi(ctx: ApiContext): KernelCadApi {
     ...makeCaptureMethods(session),
     ...makeRequirementMethods(session),
     ...makeRibMethod(() => api),
+    ...makeWeldmentMethods(session, () => api),
 
     // joint.* is bound below after the api object is fully constructed, so
     // the namespace closes over the FINAL `api` (including box/cylinder/etc.).
@@ -996,6 +1082,23 @@ export type {
 } from './capture/curveProxy';
 export type { IsoThreadInfo, ThreadedRodOptions } from './apiThreadMethods';
 export type { RibOptions, RibPoint } from './apiRibMethod';
+export type {
+  AngleProfile,
+  CChannelProfile,
+  FlatBarProfile,
+  GussetOptions,
+  RectTubeProfile,
+  RoundTubeProfile,
+  SquareTubeProfile,
+  StructuralMemberOptions,
+  StructuralProfile,
+  TrimPlaneSpec,
+  WeldmentCutItem,
+  WeldmentFrameOptions,
+  WeldmentFrameResult,
+  WeldmentMemberSpec,
+  WeldmentTrimMode,
+} from './apiWeldmentMethods';
 export type {
   SpurGearPair,
   SpurGearPairOptions,

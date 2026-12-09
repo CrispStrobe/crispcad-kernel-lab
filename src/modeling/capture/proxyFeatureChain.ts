@@ -9,6 +9,7 @@ import type { FaceSelector } from './proxy';
 
 const PATTERN_LINEAR_EXAMPLE = 'plate.patternLinear({ count: 4, direction: [1, 0, 0], spacing: 20 })';
 const PATTERN_CIRCULAR_EXAMPLE = 'plate.patternCircular({ count: 6, axis: [0, 0, 1], angleDeg: 360 })';
+const PATTERN_CIRCULAR_PIVOT_EXAMPLE = 'flange.patternCircular({ count: 6, axis: [0, 0, 1], pivot: [40, 25, 0] })';
 
 /**
  * Reject a missing / non-object pattern option bag, or one with a key the
@@ -296,14 +297,14 @@ export function validateLinearPatternOpts(
 
 /** `patternCircular` arg checks. Returns the resolved `angleDeg` (default 360). */
 export function validateCircularPatternOpts(
-  opts: { count: number; axis: [number, number, number]; angleDeg?: number },
+  opts: { count: number; axis: [number, number, number]; angleDeg?: number; pivot?: [number, number, number] },
   featureId: FeatureId,
 ): number {
     assertPatternOpts(
-      'patternCircular({ count, axis, angleDeg })',
+      'patternCircular({ count, axis, angleDeg, pivot })',
       'opts',
       opts,
-      ['count', 'axis', 'angleDeg'],
+      ['count', 'axis', 'angleDeg', 'pivot'],
       PATTERN_CIRCULAR_EXAMPLE,
       featureId,
     );
@@ -327,8 +328,21 @@ export function validateCircularPatternOpts(
         got: opts.axis,
         showType: !Array.isArray(opts.axis),
         requires:
-          'a 3-element array of finite numbers [x, y, z] — the rotation axis through the world origin ([0, 0, 1] for a bolt circle on an XY plate)',
+          'a 3-element array of finite numbers [x, y, z] — the rotation axis direction ([0, 0, 1] for a bolt circle on an XY plate); the line it turns about passes through pivot, or through the world origin when pivot is omitted',
         example: PATTERN_CIRCULAR_EXAMPLE,
+        featureId,
+      });
+    }
+    if (opts.pivot !== undefined && !isValidVec3(opts.pivot)) {
+      invalidArgs({
+        api: 'patternCircular({ pivot })',
+        path: 'opts.pivot',
+        got: opts.pivot,
+        showType: !Array.isArray(opts.pivot),
+        requires:
+          'a 3-element array of finite numbers [x, y, z] — a point ON the rotation axis in world mm, so a bolt circle centres on the boss it surrounds; omit it to rotate about the world origin',
+        unit: 'mm',
+        example: PATTERN_CIRCULAR_PIVOT_EXAMPLE,
         featureId,
       });
     }
@@ -350,15 +364,17 @@ export function validateCircularPatternOpts(
 }
 
 /** A validated `shell` request: either open the named faces, or seal the
- *  body around an internal cavity when `closed: true`. */
+ *  body around an internal cavity when `closed: true`. `outward` grows the
+ *  wall outside the body, so the body itself becomes the cavity. */
 export interface ShellRequest {
   closed: boolean;
   faces: (FaceSelector | string)[];
+  outward: boolean;
 }
 
 /**
- * Validate `shell(thickness, opts)` options. Any key other than `face` or
- * `closed` throws. Exactly one mode is required: `face` names at least one
+ * Validate `shell(thickness, opts)` options. Any key other than `face`,
+ * `closed` or `direction` throws. Exactly one mode is required: `face` names at least one
  * face to open, or `closed: true` keeps every face and leaves a sealed
  * cavity. Omitting both stays invalid so an empty option object cannot
  * silently change an open shell into a closed one.
@@ -375,7 +391,7 @@ export function resolveShellRequest(opts: unknown, featureId: FeatureId): ShellR
       featureId,
     });
   }
-  const unknownKey = Object.keys(opts).find((key) => key !== 'face' && key !== 'closed');
+  const unknownKey = Object.keys(opts).find((key) => key !== 'face' && key !== 'closed' && key !== 'direction');
   if (unknownKey !== undefined) {
     // A dropped `faces: ['bottom']` left the bottom closed, and a dropped
     // `enabled: false` still hollowed the solid.
@@ -383,13 +399,14 @@ export function resolveShellRequest(opts: unknown, featureId: FeatureId): ShellR
       api: 'shell(thickness, { face, closed })',
       path: `opts.${unknownKey}`,
       got: (opts as Record<string, unknown>)[unknownKey],
-      requires: "a known option key; shell accepts only face and closed — pass an array to open several faces: { face: ['top', 'bottom'] }",
+      requires: "a known option key; shell accepts only face, closed and direction — pass an array to open several faces: { face: ['top', 'bottom'] }",
       example: "box(40, 30, 10).shell(2, { face: 'top' })",
       featureId,
     });
   }
   const face = (opts as { face?: unknown }).face;
   const closed = (opts as { closed?: unknown }).closed;
+  const outward = resolveShellDirection((opts as { direction?: unknown }).direction, closed === true, featureId);
   if (closed !== undefined && typeof closed !== 'boolean') {
     invalidArgs({
       api: 'shell(thickness, { closed })',
@@ -413,7 +430,7 @@ export function resolveShellRequest(opts: unknown, featureId: FeatureId): ShellR
         featureId,
       });
     }
-    return { closed: true, faces: [] };
+    return { closed: true, faces: [], outward };
   }
   const list = Array.isArray(face) ? [...face] : [face];
   if (list.length === 0 || list.some((f) => f === undefined || f === null || f === '')) {
@@ -427,5 +444,35 @@ export function resolveShellRequest(opts: unknown, featureId: FeatureId): ShellR
       featureId,
     });
   }
-  return { closed: false, faces: list as (FaceSelector | string)[] };
+  return { closed: false, faces: list as (FaceSelector | string)[], outward };
+}
+
+/** `direction: 'inward'` (default) keeps the outer skin and hollows the body;
+ *  `'outward'` keeps the body as the cavity and grows the wall outside it.
+ *  A closed outward shell would only wrap a sealed copy of the body, so it is
+ *  refused. */
+function resolveShellDirection(direction: unknown, closed: boolean, featureId: FeatureId): boolean {
+  if (direction === undefined || direction === 'inward') return false;
+  if (direction !== 'outward') {
+    invalidArgs({
+      api: 'shell(thickness, { face, direction })',
+      path: 'opts.direction',
+      got: direction,
+      showType: true,
+      requires: "'inward' (default: the wall is inside the body) or 'outward' (the body becomes the cavity and the wall grows outside it)",
+      example: "box(40, 30, 10).shell(2, { face: 'top', direction: 'outward' })",
+      featureId,
+    });
+  }
+  if (closed) {
+    invalidArgs({
+      api: 'shell(thickness, { closed, direction })',
+      path: 'opts.direction',
+      got: direction,
+      requires: "no 'outward' direction when closed is true — an outward shell needs a face to open; name it with { face }",
+      example: "box(40, 30, 10).shell(2, { face: 'top', direction: 'outward' })",
+      featureId,
+    });
+  }
+  return true;
 }

@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Andrii Shylenko and kernelCAD contributors
 import * as replicad from 'replicad';
-import { geometryBox, optimalBoundsOf } from './backendBounds';
+import { geometryBox } from './backendBounds';
 import { curvedFaceBounds, withSplineFaceBounds } from './splineFaceBounds';
 import { getOC } from 'replicad';
 import type { ShapeBackend, BackendTarget } from '../backend';
-import type { Vec3, PlaneSpec, CardinalPlane } from '../../../shared/intent/types';
+import type { Vec3, MirrorPlaneSpec, CardinalPlane } from '../../../shared/intent/types';
 import type { RuntimeMesh } from '../runtimeMesh';
 import type { SketchCommand } from '../../../shared/capture/sketchCommand';
 import { isSameEdge } from './edgeQueries';
 import { buildNurbsProfileOnPlane, buildNurbsSketchOnPlane, hasNurbsSegments } from './pathNurbsLowerer';
 import { resolveTangency } from './tangencySolver';
 import { sweepProfileAlongHelix, type HelicalSweepSpec } from './helicalSweep';
+import { buildSweepBendSpine } from './sweepBendSpine';
+import { sweepFaceAlongSpine } from './sweepFaceAlongSpine';
 import { drawingFromCommands } from './sketchToDrawing';
 import { encodeBinaryStlBytes } from './exportStlBinary';
 import { verifyWatertight, type WatertightReport } from './meshHeal';
 import { isOcctInitialized } from './backendInit';
 import { meshShapeForExport, type ExportMeshDeflection } from './backendMesh';
+import { analysisMesh } from './analysisMesh';
 import { sharedAnalysisMesh } from './analysisMeshScope';
 import { completeLoftFromLifted } from './polyhedralRuledLoft';
+import { loftHoledSketches } from './loftWithHoles';
 import { planeSplitCutters } from '../../geometry/planeSplitCutters';
 import { cachedCollisionVertices } from './collisionVerticesCache';
 import { locateShape } from './occtPlacement';
@@ -29,6 +33,7 @@ import { computeMassProperties, type MassProperties, type GyrationAxis } from '.
 import { integrateArea, integrateVolume } from './volumeIntegration';
 import { memoBox, memoMass, memoVolume } from './analysisMemo';
 import { disposeOcctHandles } from './occtDispose';
+import { measureIntersectionMetrics } from './occtIntersectionMetrics';
 import { KernelError } from '../../../shared/intent/kernelError';
 import {
   resolveExtrudeTwistAngle,
@@ -390,9 +395,9 @@ export class OcctBackend implements ShapeBackend {
   }
 
   /**
-   * Revolve a sketch-tagged OcctBackend around the Z axis. The sketch's
-   * 2D drawing is lifted onto the XZ plane (so the path's first coord is
-   * radial-X, second coord is axial-Z) and revolved around `[0,0,1]`.
+   * Revolve a sketch-tagged OcctBackend around its default Z axis or an
+   * explicit world-space axis. The sketch's 2D drawing is lifted onto the XZ
+   * plane (so the path's first coord is radial-X, second coord is axial-Z).
    *
    * @param sketch the sketch-tagged backend whose drawing is the profile.
    * @param angleDeg sweep angle in degrees. Default 360 (full revolve).
@@ -401,6 +406,8 @@ export class OcctBackend implements ShapeBackend {
    *   revolving 360 and cutting with a boolean half-space). Values outside
    *   `(0, 360]` are rejected by the caller (lowerer) — this method
    *   does not re-validate.
+   * @param axis world-space rotation axis direction. Default `[0,0,1]`.
+   * @param origin world-space point on the rotation axis. Default `[0,0,0]`.
    *
    * The returned `OcctBackend` is a normal 3D solid with no `kind` tag.
    *
@@ -408,13 +415,20 @@ export class OcctBackend implements ShapeBackend {
    * @throws {Error} If Replicad rejects the geometry (e.g. self-intersecting
    *   profile). Caller must catch and map to a diagnostic.
    */
-  static revolveFromSketch(sketch: OcctBackend, angleDeg: number = 360): OcctBackend {
+  static revolveFromSketch(sketch: OcctBackend, angleDeg: number = 360, axis: [number, number, number] = [0, 0, 1], origin: [number, number, number] = [0, 0, 0]): OcctBackend {
     if (sketch.kind !== 'sketch' || (!sketch._drawing && !sketch._hasNurbs)) {
       throw new Error('OcctBackend.revolveFromSketch: input is not a sketch.');
     }
+    const atOrigin = origin[0] === 0 && origin[1] === 0 && origin[2] === 0;
+    // Keep the historical no-options call for the default axis so existing
+    // geometry is byte-identical.
+    const options = atOrigin
+      ? (angleDeg === 360 ? undefined : { angle: angleDeg })
+      : (angleDeg === 360 ? { origin } : { origin, angle: angleDeg });
     if (sketch._hasNurbs && sketch._commands) {
       // NURBS path — build the wire on XZ (so path-y becomes world-z) and
-      // revolve around world Z, matching the Drawing-side behaviour.
+      // revolve around the requested world axis, matching the Drawing-side
+      // behaviour.
       const built = buildNurbsProfileOnPlane(sketch._commands, 'XZ');
       const revolvable = built as unknown as {
         revolve: (
@@ -422,10 +436,7 @@ export class OcctBackend implements ShapeBackend {
           opts?: { origin?: [number, number, number]; angle?: number },
         ) => ReplicadShape3D;
       };
-      if (angleDeg === 360) {
-        return new OcctBackend(revolvable.revolve([0, 0, 1]));
-      }
-      return new OcctBackend(revolvable.revolve([0, 0, 1], { angle: angleDeg }));
+      return new OcctBackend(revolvable.revolve(axis, options));
     }
     const lifted = sketch._drawing!.sketchOnPlane('XZ');
     const single = lifted as unknown as {
@@ -434,10 +445,7 @@ export class OcctBackend implements ShapeBackend {
         opts?: { origin?: [number, number, number]; angle?: number },
       ) => ReplicadShape3D;
     };
-    if (angleDeg === 360) {
-      return new OcctBackend(single.revolve([0, 0, 1]));
-    }
-    return new OcctBackend(single.revolve([0, 0, 1], { angle: angleDeg }));
+    return new OcctBackend(single.revolve(axis, options));
   }
 
   /**
@@ -457,34 +465,29 @@ export class OcctBackend implements ShapeBackend {
   static liftSketchToFace(
     sketch: OcctBackend,
     plane: 'XY' | 'XZ' | 'YZ',
-  ): { face: () => { outerWire: () => replicad.Wire } } {
+    { preserveHoles = false } = {},
+  ): { face: () => replicad.Face } {
     if (sketch.kind !== 'sketch' || (!sketch._drawing && !sketch._hasNurbs)) {
       throw new Error('OcctBackend.liftSketchToFace: input is not a sketch.');
     }
-    if (sketch._hasNurbs && sketch._commands) {
-      const built = buildNurbsSketchOnPlane(sketch._commands, plane);
-      // The NURBS path produces a single closed `replicad.Sketch` (a holed
-      // profile throws); the multi-face guard below is therefore a no-op
-      // here, but we keep the same shape
-      // of the returned object so callers (`sweepFromSketch`,
-      // `variableSweepLowerer`) don't branch.
-      const liftedSketch = built as unknown as { face: () => { outerWire: () => replicad.Wire } };
-      return { face: liftedSketch.face.bind(liftedSketch) };
+    const lifted = sketch._hasNurbs && sketch._commands
+      ? (preserveHoles ? buildNurbsProfileOnPlane : buildNurbsSketchOnPlane)(sketch._commands, plane)
+      : sketch._drawing!.sketchOnPlane(plane);
+    // Drawing.cut can wrap a single connected region in a Sketches collection.
+    const section = lifted instanceof replicad.Sketches && preserveHoles && lifted.sketches.length === 1
+      ? lifted.sketches[0]!
+      : lifted;
+    if (section instanceof replicad.Sketches) {
+      throw new Error('SWEEP_MULTI_FACE_PROFILE: profile drawing produces multiple faces; sweep accepts one connected region');
     }
-    const lifted = sketch._drawing!.sketchOnPlane(plane);
-    if (typeof (lifted as { face?: unknown }).face !== 'function') {
-      throw new Error('SWEEP_MULTI_FACE_PROFILE: profile drawing produces multiple faces; sweep accepts a single closed loop');
-    }
-    const liftedSketch = lifted as unknown as { face: () => { outerWire: () => replicad.Wire } };
-    return { face: liftedSketch.face.bind(liftedSketch) };
+    return { face: section.face.bind(section) };
   }
 
   /**
    * Sweep a sketch-tagged OcctBackend's profile along a 3D polyline rail.
    *
-   * The profile is the sketch's outer wire lifted onto the XY plane. The rail
-   * is assembled from sequential straight edges between rail points. Replicad's
-   * `genericSweep` produces the swept Shape3D.
+   * The profile is one connected face lifted onto the XY plane. Its inner
+   * wires travel along the same spine as its outer boundary.
    *
    * @param sketch sketch-tagged backend (built via `fromSketchCommands`)
    * @param rail polyline of 3D points; must have ≥ 2 entries
@@ -518,6 +521,10 @@ export class OcctBackend implements ShapeBackend {
       frenet?: boolean;
       transitionMode?: 'right' | 'transformed' | 'round';
       spine?: 'polyline' | 'smooth';
+      /** Replace every interior corner with a tangent arc of this centreline
+       *  radius. The spine becomes exact lines and arcs, so a curved profile
+       *  sews into one valid solid (the pipe-elbow construction). */
+      bendRadius?: number;
     } = {},
   ): OcctBackend {
     // The kind/_drawing check is now inside liftSketchToFace; keep the
@@ -527,7 +534,9 @@ export class OcctBackend implements ShapeBackend {
     }
     const smoothSpine = (opts.spine ?? 'polyline') === 'smooth';
     let spineWire: replicad.Wire;
-    if (smoothSpine) {
+    // A bendRadius spine is G1 line/arc geometry (sewn where a 'round' corner was not).
+    if (opts.bendRadius !== undefined) spineWire = buildSweepBendSpine(rail, opts.bendRadius);
+    else if (smoothSpine) {
       // Single C2 B-spline edge approximated through the rail points.
       // Parameter choices:
       // - tolerance 1e-3 mm: the rail points lie exactly on the source curve
@@ -557,42 +566,16 @@ export class OcctBackend implements ShapeBackend {
       }
       spineWire = replicad.assembleWire(edges);
     }
-    // Lift via the shared helper (handles sketch-kind check + multi-face guard).
-    const { face } = OcctBackend.liftSketchToFace(sketch, 'XY');
-    let profileWire = face().outerWire();
-    if (smoothSpine) {
-      // Place the profile AT the rail start, normal along the spine's start
-      // tangent (replicad's own `Sketch.sweepSketch` builds the profile on
-      // exactly this plane). Lifting on world-XY at the origin and letting
-      // OCCT transport the profile→spine offset through the rotating frame
-      // distorts the solid whenever the rail does not start at the origin
-      // with a +Z tangent (e.g. a Z-axis helix starts at (r, 0, 0) with a
-      // mostly-tangential direction).
-      const tangent = spineWire.tangentAt(0).normalize();
-      const [tx, ty, tz] = [tangent.x, tangent.y, tangent.z];
-      // Rotate the profile's +Z normal onto the start tangent.
-      const dot = Math.min(1, Math.max(-1, tz));
-      if (dot < 1 - 1e-12) {
-        const angleDeg = (Math.acos(dot) * 180) / Math.PI;
-        // axis = +Z × tangent; degenerate only when tangent ∥ ±Z — for the
-        // antiparallel case any axis perpendicular to Z works, pick +X.
-        const axis: [number, number, number] =
-          Math.hypot(-ty, tx) < 1e-12 ? [1, 0, 0] : [-ty, tx, 0];
-        profileWire = profileWire.rotate(angleDeg, [0, 0, 0], axis);
-      }
-      profileWire = profileWire.translate(rail[0]);
+    try {
+      const section = OcctBackend.liftSketchToFace(sketch, 'XY', { preserveHoles: true });
+      return new OcctBackend(sweepFaceAlongSpine(section.face(), spineWire, {
+        frenet: opts.frenet ?? false,
+        // The exact bend-radius spine already has tangent arcs at its joins.
+        transitionMode: opts.bendRadius === undefined ? (opts.transitionMode ?? 'right') : 'right',
+      }, smoothSpine ? rail[0] : undefined));
+    } finally {
+      spineWire.delete();
     }
-    // Sweep. Default `forceProfileSpineOthogonality: true` (replicad's typo'd
-    // spelling preserved on-wire) — without it, a perpendicular profile on a
-    // planar rail silently collapses to a flat shape because the spine's
-    // tangent is co-planar with the profile. Replicad's own `Sketch.sweepSketch`
-    // sets this to true by default for the same reason.
-    const swept = replicad.genericSweep(profileWire, spineWire, {
-      frenet: opts.frenet ?? false,
-      forceProfileSpineOthogonality: true,
-      transitionMode: opts.transitionMode ?? 'right',
-    });
-    return new OcctBackend(swept);
   }
 
   /**
@@ -660,6 +643,16 @@ export class OcctBackend implements ShapeBackend {
         `OcctBackend.loftFromSketches: opts.twistCenter must be a pair of finite numbers (got [${cx}, ${cy}]).`,
       );
     }
+    const holed = loftHoledSketches({
+      sketches,
+      planes,
+      cx,
+      cy,
+      opts,
+      fromTriangleMesh: (vertices, indices) => OcctBackend.fromTriangleMesh(vertices, indices),
+      wrap: (shape) => new OcctBackend(shape as ReplicadShape3D),
+    });
+    if (holed) return holed;
     const lifted = sketches.map((s, i) => OcctBackend.liftLoftSection(s, planes[i], cx, cy, i));
     return completeLoftFromLifted(
       lifted,
@@ -711,7 +704,7 @@ export class OcctBackend implements ShapeBackend {
    * Throws if the resulting shell isn't closed (sewing tolerance 1 µm).
    *
    * Reuse path: `sdf.materialize` (W2.3) is the first caller; future
-   * `lib.fromSTL` / `lib.fromOBJ` / `lib.fromGLB` callers + the orphaned
+   * `lib.fromSTL` / `lib.fromOBJ` / `lib.fromPLY` / `lib.fromGLB` callers + the orphaned
    * `importedMesh` FeatureKind consume the same helper.
    *
    * @param vertices Float32Array, length = 3 * nVertices (xyzxyzxyz…)
@@ -858,7 +851,7 @@ export class OcctBackend implements ShapeBackend {
    *   the source touches the mirror plane, producing zero-thickness
    *   intersections).
    */
-  mirror(plane: PlaneSpec): OcctBackend {
+  mirror(plane: MirrorPlaneSpec): OcctBackend {
     const originalClone = this.shape.clone();
     const originalForUnion = new OcctBackend(originalClone);
     // Reflection consumes its input handle; keep the cached source alive.
@@ -883,11 +876,10 @@ export class OcctBackend implements ShapeBackend {
    * back. This is equivalent to reflecting across the plane x = offset,
    * which maps x' = 2*offset - x.
    *
-   * @param plane Cardinal plane ('xy' | 'xz' | 'yz') or
-   *              { plane: '<cardinal>', offset: number } for a parallel
-   *              plane at the given offset along the plane's normal axis.
+   * @param plane Cardinal plane ('xy' | 'xz' | 'yz'), an offset parallel
+   *              cardinal plane, or an arbitrary { origin, normal } plane.
    */
-  reflect(plane: PlaneSpec): OcctBackend {
+  reflect(plane: MirrorPlaneSpec): OcctBackend {
     // Map CrispCAD cardinal names to Replicad's PlaneName (uppercase).
     const cardinalToReplicad: Record<CardinalPlane, 'XY' | 'XZ' | 'YZ'> = {
       xy: 'XY',
@@ -898,6 +890,15 @@ export class OcctBackend implements ShapeBackend {
     if (typeof plane === 'string') {
       const replicadPlane = cardinalToReplicad[plane];
       return new OcctBackend(this.shape.mirror(replicadPlane) as ReplicadShape3D);
+    }
+
+    if ('origin' in plane && 'normal' in plane) {
+      const replicadPlane = new replicad.Plane(plane.origin, null, plane.normal);
+      try {
+        return new OcctBackend(this.shape.mirror(replicadPlane) as ReplicadShape3D);
+      } finally {
+        replicadPlane.delete();
+      }
     }
 
     // Offset form: reflect across a cardinal plane translated by `offset` along
@@ -1068,43 +1069,10 @@ export class OcctBackend implements ShapeBackend {
     areaMm2: number;
     /** World-frame bounds of the common solid, when OCCT can compute them. */
     bounds?: { min: Vec3; max: Vec3 };
+    /** A point on the exact common B-rep, when it has a topological vertex. */
+    witness?: Vec3;
   } {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const oc = getOC() as any;
-    const progress = new oc.Message_ProgressRange_1();
-    const common = new oc.BRepAlgoAPI_Common_1();
-    const args = new oc.TopTools_ListOfShape_1();
-    const tools = new oc.TopTools_ListOfShape_1();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    args.Append_1((this.shape as any).wrapped);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    tools.Append_1((other.shape as any).wrapped);
-    common.SetArguments(args);
-    common.SetTools(tools);
-    common.Build(progress);
-    try {
-      if (!common.IsDone() || common.HasErrors()) {
-        throw new Error('OcctBackend.intersectionVolume: the common boolean reported a failure.');
-      }
-      const shape = common.Shape();
-      try {
-        const props = new oc.GProp_GProps_1();
-        oc.BRepGProp.VolumeProperties_1(shape, props, false, false, false);
-        const volumeMm3 = Math.abs(props.Mass());
-        props.delete(); if (!includeSurfaceContact && !(volumeMm3 > 0)) return { volumeMm3, areaMm2: 0 };
-        const surface = new oc.GProp_GProps_1();
-        oc.BRepGProp.SurfaceProperties_1(shape, surface, false, false);
-        const areaMm2 = Math.abs(surface.Mass());
-        surface.delete();
-        const bounds = optimalBoundsOf(shape);
-        return { volumeMm3, areaMm2, ...(bounds !== undefined ? { bounds } : {}) };
-      } finally {
-        // The handle holds a reference to the common solid; without this the result of every probe stays in the WASM heap until GC.
-        shape.delete();
-      }
-    } finally {
-      common.delete(); args.delete(); tools.delete(); progress.delete();
-    }
+    return measureIntersectionMetrics(this.shape, other.shape, includeSurfaceContact);
   }
 
   /**
@@ -1254,14 +1222,7 @@ export class OcctBackend implements ShapeBackend {
     // plausibility suites.
     //
     // angularTolerance is RADIANS (see meshing.ts MeshOptions): 0.3 rad ~ 17°.
-    return sharedAnalysisMesh(this, () => {
-      const meshed = this.shape.mesh({ tolerance: 0.05, angularTolerance: 0.3 });
-      return {
-        positions: new Float32Array(meshed.vertices),
-        normals: new Float32Array(meshed.normals ?? new Array(meshed.vertices.length).fill(0)),
-        indices: new Uint32Array(meshed.triangles),
-      };
-    });
+    return sharedAnalysisMesh(this, () => analysisMesh(this.shape, { tolerance: 0.05, angularTolerance: 0.3 }));
   }
 
   exportSTL(): Uint8Array {

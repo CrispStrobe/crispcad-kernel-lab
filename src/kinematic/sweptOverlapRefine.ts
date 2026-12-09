@@ -21,6 +21,7 @@ import type {
   SweptUnknownPose,
   SweptWalkReport,
 } from './types';
+import type { Vec3 } from '../shared/intent/types';
 
 /** One measured pair overlap at one position. */
 export interface PairHit {
@@ -28,17 +29,17 @@ export interface PairHit {
   readonly b: string;
   readonly volumeMm3: number;
   readonly overlapBounds?: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+  readonly witness?: Vec3;
 }
 
 /** Pair results at one position. `unknownReason` set means nothing at this
- *  position was measured; `unknownPairs` lists single pairs whose exact
- *  check failed. */
+ *  position was measured; `unknownPairs` lists pairs whose interference
+ *  check failed or could not be performed. */
 export interface PairState {
   readonly hits: ReadonlyMap<string, PairHit>;
-  readonly unknownPairs: ReadonlyMap<string, { readonly a: string; readonly b: string }>;
+  readonly unknownPairs: ReadonlyMap<string, { readonly a: string; readonly b: string; readonly unavailable?: boolean }>;
   readonly unknownReason?: string;
-  /** Relative pose key per BRep pair (the overlap memo's key). A pair whose
-   *  key is the same at every measured sample keeps its place on the walk. */
+  /** Relative pose key per BRep pair (the overlap memo's key). */
   readonly poseKeys?: ReadonlyMap<string, string>;
 }
 
@@ -47,21 +48,38 @@ export interface WalkSample<S> extends PairState {
   readonly seed: S;
 }
 
+export interface FixedPairAnalysis {
+  readonly keys: Set<string>;
+  readonly total?: number;
+}
+
 /** Measure one joint value, continuing from `seed`. `undefined` means the
  *  walk cannot reach that value (loop stop); the bracket stays unrefined. */
 export type MeasureAt<S> = (value: number, seed: S) => Promise<{ state: PairState; seed: S } | undefined>;
 
 export const DEFAULT_REFINE_ROUNDS = 6;
+export const DEFAULT_COLLISION_TOLERANCE_MM3 = 0.01;
 
 export function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
 
-interface Boundary {
-  /** Bracket end on the overlap side. */
-  readonly hit: number;
-  /** Bracket end on the clear side. */
-  readonly clear: number;
+/** Describe a pose that could not be measured, including any affected pairs. */
+export function unknownPose(pose: SweptUnknownPose['pose'], state: PairState): SweptUnknownPose | undefined {
+  if (state.unknownReason !== undefined) return { pose, reason: state.unknownReason };
+  if (state.unknownPairs.size === 0) return undefined;
+  return {
+    pose,
+    reason: [...state.unknownPairs.values()].some((p) => p.unavailable)
+      ? 'interference check failed or was unavailable'
+      : 'exact interference check failed',
+    pairs: [...state.unknownPairs.values()].map((p) => ({ partA: p.a, partB: p.b })),
+  };
+}
+
+interface SweepPoint extends PairState {
+  readonly value: number;
+  readonly coarse?: true;
 }
 
 interface Worst {
@@ -80,48 +98,44 @@ export async function refineWalk<S>(
   samples: ReadonlyArray<WalkSample<S>>,
   measure: MeasureAt<S>,
   rounds: number = DEFAULT_REFINE_ROUNDS,
+  collisionToleranceMm3: number = DEFAULT_COLLISION_TOLERANCE_MM3,
+  rigidPairs: ReadonlySet<string> = new Set(),
 ): Promise<SweptWalkReport> {
-  const fixed = fixedPairs(samples);
-  if (fixed.keys.size > 0) samples = samples.map((s) => withoutPairs(s, fixed.keys));
-  const worst = new Map<string, Worst>();
-  const names = new Map<string, { a: string; b: string }>();
+  // Keep the measurements from every probe. A coupled joint can make a full
+  // turn between coarse samples and change a pair's pose only at a probe.
+  const points: SweepPoint[] = samples.map((s) => ({ ...s, coarse: true }));
+  const refinementSamples = await refineBrackets(samples, async (value, seed) => {
+    const measured = await measure(value, seed);
+    const state = measured?.state ?? {
+      hits: new Map(),
+      unknownPairs: new Map(),
+      unknownReason: 'joint closure could not reach the refinement pose',
+    };
+    points.push({ ...state, value });
+    return measured;
+  }, rounds);
+  const fixed = findFixedPairs(points, rigidPairs);
+  const worst = worstHits(points, fixed.keys);
   const unknown: SweptUnknownPose[] = [];
-  const noteHits = (state: PairState, value: number): void => {
-    for (const [key, hit] of state.hits) {
-      if (fixed.keys.has(key)) continue;
-      names.set(key, { a: hit.a, b: hit.b });
-      const prev = worst.get(key);
-      if (prev === undefined || hit.volumeMm3 > prev.hit.volumeMm3) worst.set(key, { hit, value });
-    }
-  };
-  const noteUnknown = (state: PairState, value: number): void => {
-    if (state.unknownReason !== undefined) {
-      unknown.push({ pose: { [joint]: value }, reason: state.unknownReason });
-    } else if (state.unknownPairs.size > 0) {
-      unknown.push({
-        pose: { [joint]: value },
-        reason: 'exact interference check failed',
-        pairs: [...state.unknownPairs.values()].map((p) => ({ partA: p.a, partB: p.b })),
-      });
-    }
-  };
-  for (const s of samples) {
-    noteHits(s, s.value);
-    noteUnknown(s, s.value);
+  for (const point of points) {
+    const entry = unknownPose({ [joint]: point.value }, point);
+    if (entry !== undefined) unknown.push(entry);
   }
 
-  const { boundaries, refinementSamples } = await refineBrackets(samples, measure, rounds, noteHits, noteUnknown);
+  const from = samples[0]?.value ?? Number.NaN;
+  const to = samples.at(-1)?.value ?? Number.NaN;
+  if (to < from) points.sort((a, b) => b.value - a.value);
+  else points.sort((a, b) => a.value - b.value);
 
-  const overlaps = [...worst].map(([key, w]) =>
-    overlapPair(joint, names.get(key)!, w, stretchesFor(key, samples, boundaries.get(key), step)));
+  const overlaps = [...worst].map(([key, w]) => overlapPair(joint, w, stretchesFor(key, points)));
   overlaps.sort((x, y) => y.worstVolumeMm3 - x.worstVolumeMm3);
 
-  const values = samples.map((s) => s.value);
   return {
     joint,
-    from: values[0] ?? Number.NaN,
-    to: values[values.length - 1] ?? Number.NaN,
+    from,
+    to,
     step,
+    collisionToleranceMm3,
     samples: samples.length,
     refineRounds: rounds,
     refinementSamples,
@@ -129,25 +143,34 @@ export async function refineWalk<S>(
     overlaps,
     unknown,
     clearNote:
-      `Pairs not listed in overlaps were clear at every position checked (step ${step}). ` +
+      `Overlap state uses volume > ${collisionToleranceMm3} mm³; reported resolution is the final bisection bracket at that threshold, not a bound on sub-threshold geometric slivers. ` +
+      `Pairs neither listed in overlaps nor assigned to the static interference check did not exceed the cutoff at any position successfully measured for that pair (step ${step}). ` +
       'An overlap shorter than one step with no state change at a sample can be missed; ' +
-      'positions in unknown were not measured.' +
+      'unknown positions or pairs have no confirmed clearance.' +
       (fixed.keys.size > 0
-        ? ` ${fixed.keys.size} pair(s) keep their relative pose along the walk and are left to the static interference check.`
+        ? ` ${fixed.keys.size} structurally fixed pair(s) keep their relative pose at all sampled and refined positions and are left to the static interference check.`
         : ''),
   };
 }
 
-/** Bisect every step where a pair changes state. `boundaries.get(key).get(i)`
- *  is the refined bracket between samples i and i+1. */
+function worstHits(points: ReadonlyArray<SweepPoint>, fixed: ReadonlySet<string>): Map<string, Worst> {
+  const worst = new Map<string, Worst>();
+  for (const { hits, value } of points) {
+    for (const [key, hit] of hits) {
+      if (fixed.has(key)) continue;
+      const previous = worst.get(key);
+      if (previous === undefined || hit.volumeMm3 > previous.hit.volumeMm3) worst.set(key, { hit, value });
+    }
+  }
+  return worst;
+}
+
+/** Bisect every coarse step where a pair changes state. */
 async function refineBrackets<S>(
   samples: ReadonlyArray<WalkSample<S>>,
   measure: MeasureAt<S>,
   rounds: number,
-  noteHits: (state: PairState, value: number) => void,
-  noteUnknown: (state: PairState, value: number) => void,
-): Promise<{ boundaries: Map<string, Map<number, Boundary>>; refinementSamples: number }> {
-  const boundaries = new Map<string, Map<number, Boundary>>();
+): Promise<number> {
   let refinementSamples = 0;
   for (let i = 0; i + 1 < samples.length; i++) {
     const lo = samples[i];
@@ -157,37 +180,31 @@ async function refineBrackets<S>(
     for (const key of keys) {
       if (lo.unknownPairs.has(key) || hi.unknownPairs.has(key)) continue;
       if (lo.hits.has(key) === hi.hits.has(key)) continue;
-      const { boundary, samplesTaken } = await bisectBracket(key, lo, hi, measure, rounds, noteHits, noteUnknown);
-      refinementSamples += samplesTaken;
-      const byIndex = boundaries.get(key) ?? new Map<number, Boundary>();
-      byIndex.set(i, boundary);
-      boundaries.set(key, byIndex);
+      refinementSamples += await bisectBracket(key, lo, hi, measure, rounds);
     }
   }
-  return { boundaries, refinementSamples };
+  return refinementSamples;
 }
 
-/** Pairs whose relative pose key is the same at every measured sample.
- *  `total` is the number of pairs keyed, or undefined when the samples
- *  carry no keys. Fewer than two measured samples prove nothing fixed. */
-function fixedPairs(samples: ReadonlyArray<PairState>): { keys: Set<string>; total?: number } {
-  const keyed = samples.filter((s) => s.unknownReason === undefined && s.poseKeys !== undefined);
+/** Structurally rigid pairs whose relative pose stays constant across a
+ *  complete measured walk. Missing keys or failed measurements prevent a
+ *  fixed classification. `total` is omitted without pose keys. */
+export function findFixedPairs(samples: ReadonlyArray<PairState>, rigidPairs: ReadonlySet<string> = new Set()): FixedPairAnalysis {
+  const maps = samples.map((sample) => sample.poseKeys);
+  if (maps.some((poseKeys) => poseKeys === undefined)) return { keys: new Set() };
+  const keyed = maps as ReadonlyArray<ReadonlyMap<string, string>>;
   if (keyed.length === 0) return { keys: new Set() };
-  const maps = keyed.map((s) => s.poseKeys!);
-  const [first, ...rest] = maps;
-  const total = new Set(maps.flatMap((k) => [...k.keys()])).size;
-  if (rest.length === 0) return { keys: new Set(), total };
+  const [first, ...rest] = keyed;
+  const pairs = new Set<string>();
+  for (const map of keyed) for (const pair of map.keys()) pairs.add(pair);
+  if (rest.length === 0) return { keys: new Set(), total: pairs.size };
   const keys = new Set<string>();
   for (const [pair, pose] of first) {
+    if (!rigidPairs.has(pair)) continue;
+    if (samples.some((sample) => sample.unknownReason !== undefined || sample.unknownPairs.has(pair))) continue;
     if (rest.every((k) => k.get(pair) === pose)) keys.add(pair);
   }
-  return { keys, total };
-}
-
-/** A fixed pair's overlap is the static check's finding. A failed exact
- *  check stays in `unknown`: it is not a clear result for any check. */
-function withoutPairs<T extends PairState>(state: T, drop: ReadonlySet<string>): T {
-  return { ...state, hits: new Map([...state.hits].filter(([key]) => !drop.has(key))) };
+  return { keys, total: pairs.size };
 }
 
 /** Bisect one bracket where `key` changes state. The lower end (walk
@@ -198,9 +215,7 @@ async function bisectBracket<S>(
   hi: WalkSample<S>,
   measure: MeasureAt<S>,
   rounds: number,
-  noteHits: (state: PairState, value: number) => void,
-  noteUnknown: (state: PairState, value: number) => void,
-): Promise<{ boundary: Boundary; samplesTaken: number }> {
+): Promise<number> {
   const hitLo = lo.hits.has(key);
   let a = lo.value;
   let b = hi.value;
@@ -212,11 +227,7 @@ async function bisectBracket<S>(
     samplesTaken++;
     if (measured === undefined) break;
     const { state } = measured;
-    noteHits(state, mid);
-    if (state.unknownReason !== undefined || state.unknownPairs.has(key)) {
-      noteUnknown(state, mid);
-      break;
-    }
+    if (!measuresPair(state, key)) break;
     if (state.hits.has(key) === hitLo) {
       a = mid;
       seed = measured.seed;
@@ -224,74 +235,69 @@ async function bisectBracket<S>(
       b = mid;
     }
   }
-  return { boundary: hitLo ? { hit: a, clear: b } : { hit: b, clear: a }, samplesTaken };
+  return samplesTaken;
 }
 
 function overlapPair(
   joint: string,
-  names: { readonly a: string; readonly b: string },
   w: Worst,
   stretches: SweptOverlapStretch[],
 ): SweptOverlapPair {
   const bounds = w.hit.overlapBounds;
   return {
-    partA: names.a,
-    partB: names.b,
+    partA: w.hit.a,
+    partB: w.hit.b,
     stretches,
     worstVolumeMm3: w.hit.volumeMm3,
     worstPose: { [joint]: w.value },
-    ...(bounds === undefined
-      ? {}
-      : {
-        witness: [0, 1, 2].map((k) => (bounds.min[k] + bounds.max[k]) / 2) as [number, number, number],
-        overlapBounds: bounds,
-      }),
+    ...(bounds !== undefined ? { overlapBounds: bounds } : {}),
+    ...(w.hit.witness !== undefined ? { witness: w.hit.witness } : {}),
   };
 }
 
-/** Contiguous overlap runs over the walk samples, with refined ends. A
- *  bisection hit between two clear samples cannot happen (no state change),
- *  so runs are read from the samples alone. */
-function stretchesFor<S>(
-  key: string,
-  samples: ReadonlyArray<WalkSample<S>>,
-  bounds: ReadonlyMap<number, Boundary> | undefined,
-  step: number,
-): SweptOverlapStretch[] {
+/** Assemble overlap runs from all measured positions in travel order.
+ *  Keep unknown coarse samples to bound the unchecked span. Unknown
+ *  refinement probes are reported separately and cannot split a run. */
+function stretchesFor(key: string, points: ReadonlyArray<SweepPoint>): SweptOverlapStretch[] {
+  const samples = points.filter((point) => point.coarse || measuresPair(point, key));
   const out: SweptOverlapStretch[] = [];
-  let i = 0;
-  while (i < samples.length) {
-    if (!samples[i].hits.has(key)) {
-      i++;
-      continue;
-    }
+  for (let i = 0; i < samples.length; i++) {
+    if (!samples[i].hits.has(key)) continue;
     const first = i;
     while (i + 1 < samples.length && samples[i + 1].hits.has(key)) i++;
-    const last = i;
-    const start = stretchEnd(samples[first].value, first === 0, bounds?.get(first - 1), step);
-    const end = stretchEnd(samples[last].value, last === samples.length - 1, bounds?.get(last), step);
+    const start = stretchEnd(key, samples, first, -1);
+    const end = stretchEnd(key, samples, i, 1);
     out.push({
-      start: start.value,
-      end: end.value,
+      start: samples[first].value,
+      end: samples[i].value,
       startResolution: start.resolution,
       endResolution: end.resolution,
       startsAtFirstSample: first === 0,
-      endsAtLastSample: last === samples.length - 1,
+      endsAtLastSample: i === samples.length - 1,
+      ...(start.unbounded ? { startUnbounded: true as const } : {}),
+      ...(end.unbounded ? { endUnbounded: true as const } : {}),
     });
-    i++;
   }
   return out;
 }
 
-/** One stretch end: the walk end itself, the refined bracket, or the
- *  overlapping sample with one step of doubt when no bracket was refined. */
+/** Measure an end bracket to the nearest sampled pose that checked the pair.
+ *  The end is bounded only when that pose measured the pair clear; reaching
+ *  the walk limit or another overlap across unknown poses is unbounded. */
 function stretchEnd(
-  sampled: number,
-  atWalkEnd: boolean,
-  bound: Boundary | undefined,
-  step: number,
-): { value: number; resolution: number } {
-  if (atWalkEnd) return { value: sampled, resolution: 0 };
-  if (bound === undefined) return { value: sampled, resolution: Math.abs(step) };
-  return { value: bound.hit, resolution: Math.abs(bound.hit - bound.clear) };
+  key: string,
+  samples: ReadonlyArray<SweepPoint>,
+  index: number,
+  dir: 1 | -1,
+): { resolution: number; unbounded?: boolean } {
+  let next = index + dir;
+  if (next < 0 || next >= samples.length) return { resolution: 0 };
+  while (next + dir >= 0 && next + dir < samples.length && !measuresPair(samples[next], key)) next += dir;
+  const resolution = Math.abs(samples[next].value - samples[index].value);
+  const clear = measuresPair(samples[next], key) && !samples[next].hits.has(key);
+  return clear ? { resolution } : { resolution, unbounded: true };
+}
+
+function measuresPair(state: PairState, key: string): boolean {
+  return state.unknownReason === undefined && !state.unknownPairs.has(key);
 }

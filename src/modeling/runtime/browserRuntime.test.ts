@@ -103,7 +103,7 @@ describe('browser runtime — modern API surface', () => {
         const a = assembly('bracket');
         a.part('base', box(10, 10, 10));
         a.part('boss', box(4, 4, 4));
-        return a;
+        return a.model();
       `,
     });
     expect(result.returnValue).toBeDefined();
@@ -170,6 +170,24 @@ describe('browser runtime — node-only features fail LOUDLY', () => {
     await expect(
       runScriptInBrowser({ code: `return await lib.from3MF('mesh.3mf');` }),
     ).rejects.toThrow(/lib\.from3MF\(\).*filesystem/s);
+  });
+
+  it('lib.fromOBJ fails the same way', async () => {
+    await expect(
+      runScriptInBrowser({ code: `return await lib.fromOBJ('mesh.obj');` }),
+    ).rejects.toThrow(/lib\.fromOBJ\(\).*filesystem/s);
+  });
+
+  it('lib.fromPLY fails the same way', async () => {
+    await expect(
+      runScriptInBrowser({ code: `return await lib.fromPLY('mesh.ply');` }),
+    ).rejects.toThrow(/lib\.fromPLY\(\).*filesystem/s);
+  });
+
+  it('lib.fromIGES fails the same way', async () => {
+    await expect(
+      runScriptInBrowser({ code: `return await lib.fromIGES('part.iges');` }),
+    ).rejects.toThrow(/lib\.fromIGES\(\).*filesystem/s);
   });
 
   it('lib.part builds an envelope without a filesystem', async () => {
@@ -265,6 +283,14 @@ describe('browser transpiler', () => {
     expect(() => transpileBrowser(`interface Foo { a: number }\nreturn 1;`)).toThrow(
       /TypeScript syntax \(interface declaration\)/,
     );
+  });
+
+  it('refuses a script that closes its wrapper, with script provenance (#1888)', () => {
+    for (const src of ['return 1; } function zz() {', 'return 1; })(); evil(); (async function () {']) {
+      expect(() => transpileBrowser(src, 'part.kcad.js')).toThrow(
+        expect.objectContaining({ code: 'cli.script-exception', message: expect.stringMatching(/^SyntaxError: .+ \(part\.kcad\.js\)$/) }),
+      );
+    }
   });
 
   it('does not mistake JavaScript for TypeScript', () => {

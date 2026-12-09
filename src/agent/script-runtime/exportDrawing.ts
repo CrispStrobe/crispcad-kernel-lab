@@ -52,8 +52,8 @@ export async function exportSvgDrawing(
       material: opts.titleBlock?.material, revision: opts.titleBlock?.revision,
     }) };
     const assemblies = run.session.assemblies as Map<string, Assembly>;
-    const material = pdf.material ?? sharedAssemblyMaterial(firstAssemblyOrUndefined(assemblies));
-    opts = pdfSheetOptions(pdf, material);
+    const resolved = resolvePdfTargetMetadata(pdf, assemblies, targetId);
+    opts = pdfSheetOptions(resolved.pdf, resolved.material);
   }
   return renderDrawingSheet(opts, fileName, lowered, targetId, run, diagnostics, featureCount);
 }
@@ -75,15 +75,15 @@ export async function exportPdfDrawing(
   const pdf = (input.options as PdfDrawingOptions | undefined) ?? { format: 'pdf-drawing' as const };
   const architectural = pdf.style === 'architectural';
   const assemblies = run.session.assemblies as Map<string, Assembly>;
-  const material = pdf.material ?? sharedAssemblyMaterial(firstAssemblyOrUndefined(assemblies));
-  const svgOpts = pdfSheetOptions(pdf, material);
+  const resolved = resolvePdfTargetMetadata(pdf, assemblies, targetId);
+  const svgOpts = pdfSheetOptions(resolved.pdf, resolved.material);
   const sheet = await renderDrawingSheet(svgOpts, fileName, lowered, targetId, run, diagnostics, featureCount);
   if (sheet.bytes.length === 0) return sheet;
   const svg = new TextDecoder().decode(sheet.bytes);
   const modelName = svgOpts.modelName ?? drawingModelName(fileName);
   const bytes = svgSheetsToPdf([svg], {
-    title: pdf.title ?? modelName,
-    subject: `${architectural ? 'Architectural floor plan' : 'Engineering drawing'}: ${pdf.partName ?? modelName}`,
+    title: resolved.pdf.title ?? modelName,
+    subject: `${architectural ? 'Architectural floor plan' : 'Engineering drawing'}: ${resolved.pdf.partName ?? modelName}`,
     creator: `${KERNELCAD_NAME} pdf-drawing export`,
     producer: attributionGenerator(),
   });
@@ -160,8 +160,9 @@ function pdfSheetOptions(pdf: PdfDrawingOptions, material: string | undefined): 
       partsList: pdf.partsList,
       style: pdf.style,
       plan: pdf.plan,
+      zoneGrid: pdf.zoneGrid,
     }),
-    autoAnnotate: pdf.autoAnnotate ?? (authored ? false : { include: ['overall'] }),
+    autoAnnotate: pdf.autoAnnotate ?? (authored ? false : { include: ['overall', 'holes'] }),
   };
 }
 
@@ -171,13 +172,56 @@ function drawingModelName(fileName: string): string {
   return baseName.replace(/(\.kcad)?\.ts$/, '');
 }
 
-/** The material every assembly part declares, when they all declare the same one. */
-function sharedAssemblyMaterial(arm: Assembly | undefined): string | undefined {
+/** Resolve default title-block metadata for a PDF/sheet export. When
+ *  `targetId` identifies a specific assembly part (e.g. per-part order-pack
+ *  drawings or `feature_id` exports), fall back to that part's name and
+ *  declared material instead of generic file-name / empty-material defaults. */
+function resolvePdfTargetMetadata(
+  pdf: PdfDrawingOptions,
+  assemblies: Map<string, Assembly>,
+  targetId: string,
+): { pdf: PdfDrawingOptions; material: string | undefined } {
+  for (const arm of assemblies.values()) {
+    const matched = arm.__parts().find(p => p.originalShape.id === targetId);
+    if (matched !== undefined) {
+      return {
+        pdf: {
+          ...pdf,
+          ...(pdf.title === undefined ? { title: matched.name } : {}),
+          ...(pdf.partName === undefined ? { partName: matched.name } : {}),
+          ...(pdf.modelName === undefined ? { modelName: matched.name } : {}),
+        },
+        material: pdf.material ?? matched.material,
+      };
+    }
+  }
+  const arm = firstAssemblyOrUndefined(assemblies);
+  return {
+    pdf: assemblyDrawingDefaults(pdf, arm),
+    material: pdf.material ?? assemblyMaterialSummary(arm),
+  };
+}
+
+/** Fill whole-assembly title fields from the assembly name without replacing authored values. */
+function assemblyDrawingDefaults(pdf: PdfDrawingOptions, arm: Assembly | undefined): PdfDrawingOptions {
+  if (arm === undefined) return pdf;
+  return {
+    ...pdf,
+    ...(pdf.title === undefined ? { title: arm.name } : {}),
+    ...(pdf.partName === undefined ? { partName: arm.name } : {}),
+    ...(pdf.modelName === undefined ? { modelName: arm.name } : {}),
+  };
+}
+
+/** The shared material when every part declares the same one; otherwise state that the assembly mixes materials. */
+function assemblyMaterialSummary(arm: Assembly | undefined): string | undefined {
   if (arm === undefined) return undefined;
   const names = new Set(arm.__parts().map(p => p.material));
-  if (names.size !== 1) return undefined;
-  const [only] = names;
-  return only;
+  if (names.size === 1) {
+    const [only] = names;
+    return only;
+  }
+  return [...names].some(name => name !== undefined) ? 'Multiple materials' : undefined;
 }
 
 async function renderDrawingSheet(

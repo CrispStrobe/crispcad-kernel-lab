@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Andrii Shylenko and kernelCAD contributors
 import type { DrawingReviewPlan } from '../../shared/intent/drawingReview';
-import type { FeatureId, PatternSpec, PlaneSpec, FeatureRef, EditableVec3, Vec3 } from '../../shared/intent/types';
-import { isValidScaleSpec, isValidPlaneSpec, isValidEditableVec3, formatScalarForError } from '../../shared/intent/types';
+import type { SheetMetalBeadOpts } from '../sheetMetalBead';
+import type { FeatureId, PatternSpec, PlaneSpec, MirrorPlaneSpec, EditableVec3, Vec3 } from '../../shared/intent/types';
+import { isValidScaleSpec, isValidPlaneSpec, isValidMirrorPlaneSpec, isValidEditableVec3, formatScalarForError } from '../../shared/intent/types';
 import { KernelError } from '../../shared/intent/kernelError';
 import { isMeshBackend } from '../../kernel/backends/meshBackend';
 import { trackFullLower } from './fullLowerTracker';
@@ -14,7 +15,6 @@ import type { CaptureSession } from './captureSession';
 import type { Sketch } from './sketch';
 import type { Curve3D } from './curveProxy';
 import type { ProjectCurveSource, ProjectCurveSourcePlane } from '../../shared/intent/projectCurveRecord';
-import { buildFaceInputRef, buildUpToFaceInputRef } from './shapeOperationFeatureRecords';
 import { assertProjectCurveOptions } from './projectCurveOptions';
 import { captureFilletIntersection } from './filletIntersectionCapture';
 import { captureBooleanSplit } from './booleanSplitCapture';
@@ -23,14 +23,12 @@ import type { Scene } from '../validation/scene';
 import { captureMoveFaces, captureOffsetFaces, type CanonicalFace, type FaceEditInput, type FaceSelector } from './faceEditCapture';
 import type { EdgeQuery, FaceQuery, EdgeSegment } from '../../kernel/backends/occt/edgeQueries';
 import type { Query, EdgeMarker, FaceMarker } from '../../kernel/naming/query';
-import {
-  assertCutoutOptionKeys, validateCutoutOpts, validateCutoutProfile, serializeCutoutParams,
-  resolveCutoutOpts,
-  type EditableCutoutOpts,
-} from '../validation/cutoutValidation';
+import type { EditableCutoutOpts } from '../validation/cutoutValidation';
+import type { EditablePadOpts } from '../validation/padValidation';
+import { captureCutout, capturePad } from './profileCapture';
 import { captureLattice, type LatticeOptions } from '../lattice/latticeCapture';
 import { isParamRef, isTypedParamRef, type Editable, type TypedParamRef } from '../../shared/runtime/paramRef';
-import { currentValue, toParam, toVec3Param } from '../../shared/runtime/editableHelpers';
+import { currentValue, paramValue, toParam, toVec3Param } from '../../shared/runtime/editableHelpers';
 import { Transform } from '../../shared/runtime/se3';
 import type { ColorToken } from '../../shared/render/palette';
 import type { FinishToken } from '../../shared/render/finishes';
@@ -124,9 +122,6 @@ import {
   validateGridPatternOpts,
   validateLinearPatternOpts,
   validateCircularPatternOpts,
-  normalizeFaceSelector,
-  assertFeatureNameUniqueOnChain,
-  nextOrdinalForKindOnChain,
   assertScalarEdgeValue, assertFilletEndRadius, resolveShellRequest,
 } from './proxyFeatureChain';
 import { validateChamferLegOptions } from './chamferLegOptions';
@@ -137,19 +132,25 @@ import { assertTopologyKernel, lowerOnNativeKernel } from './nativeLower';
 
 
 const PLANE_SPEC_KEYS = new Set(['plane', 'offset']);
+const MIRROR_VECTOR_PLANE_KEYS = new Set(['origin', 'normal']);
 
 // A misspelled offset (`ofset`, `distance`) used to be dropped, mirroring
 // across the cardinal plane through the origin with no diagnostic.
 function rejectUnknownPlaneKeys(method: 'mirror' | 'reflect', plane: unknown, featureId: FeatureId): void {
   if (typeof plane !== 'object' || plane === null || Array.isArray(plane)) return;
+  const value = plane as Record<string, unknown>;
+  const vectorPlane = method === 'mirror' && (Object.hasOwn(value, 'origin') || Object.hasOwn(value, 'normal'));
+  const allowedKeys = vectorPlane ? MIRROR_VECTOR_PLANE_KEYS : PLANE_SPEC_KEYS;
   for (const key of Object.keys(plane)) {
-    if (!PLANE_SPEC_KEYS.has(key)) {
+    if (!allowedKeys.has(key)) {
       invalidArgs({
-        api: `${method}({ plane, offset })`,
+        api: vectorPlane ? 'mirror({ origin, normal })' : `${method}({ plane, offset })`,
         path: `plane.${key}`,
         gotText: `an unknown option '${key}'`,
-        requires: 'only plane and offset',
-        example: `box(20, 20, 20).${method}({ plane: 'yz', offset: 5 })`,
+        requires: vectorPlane ? 'only origin and normal' : 'only plane and offset',
+        example: vectorPlane
+          ? 'half.mirror({ origin: [0, 0, 0], normal: [1, 1, 0] })'
+          : `box(20, 20, 20).${method}({ plane: 'yz', offset: 5 })`,
         featureId,
       });
     }
@@ -776,14 +777,14 @@ export class Shape {
     return this.session.applyVersionedOp(this.recordId, this.version, { kind: 'transform', t: { op: 'reflect', plane } });
   }
 
-  mirror(plane: PlaneSpec): Shape {
+  mirror(plane: MirrorPlaneSpec): Shape {
     rejectUnknownPlaneKeys('mirror', plane, this.id);
-    if (!isValidPlaneSpec(plane)) {
+    if (!isValidMirrorPlaneSpec(plane)) {
       throw new KernelError(
         'feature.invalid-args',
-        `Mirror plane must be 'xy' | 'xz' | 'yz' or { plane: '<cardinal>', offset?: number }; got ${formatScalarForError(plane)}.`,
+        `Mirror plane must be 'xy' | 'xz' | 'yz', { plane: '<cardinal>', offset?: number }, or { origin: Vec3, normal: non-zero Vec3 }; got ${formatScalarForError(plane)}.`,
         this.id,
-        "Pass 'xy', 'xz', 'yz', or { plane: '<cardinal>', offset?: number } to .mirror().",
+        "Pass a cardinal plane, { plane: '<cardinal>', offset?: number }, or { origin: [x, y, z], normal: [nx, ny, nz] } to .mirror(). The vector form requires a finite, non-zero normal.",
       );
     }
     return this.session.mirrorFeature(this, plane);
@@ -815,7 +816,12 @@ export class Shape {
     return this.session.patternFeature(this, pattern);
   }
 
-  patternCircular(opts: { count: number; axis: [number, number, number] | 'X' | 'Y' | 'Z' | '-X' | '-Y' | '-Z'; angleDeg?: number }): Shape {
+  patternCircular(opts: {
+    count: number;
+    axis: [number, number, number] | 'X' | 'Y' | 'Z' | '-X' | '-Y' | '-Z';
+    angleDeg?: number;
+    pivot?: [number, number, number];
+  }): Shape {
     // An axis name ('Z', '-X') is the unit vector it names, as in every selector.
     const axisVec = typeof opts?.axis === 'string' ? axisNameToVec(opts.axis) : undefined;
     if (typeof opts?.axis === 'string' && axisVec === undefined) {
@@ -823,14 +829,17 @@ export class Shape {
         api: 'patternCircular({ axis })',
         path: 'axis',
         got: opts.axis,
-        requires: "an axis name 'X' | 'Y' | 'Z' (optionally signed, e.g. '-Z') or a 3-element array [x, y, z]: the rotation axis through the world origin",
-        example: "plate.patternCircular({ count: 6, axis: 'Z' })",
+        requires: "an axis name 'X' | 'Y' | 'Z' (optionally signed, e.g. '-Z') or a 3-element array [x, y, z]: the rotation axis direction",
+        example: "plate.patternCircular({ count: 6, axis: 'Z', pivot: [40, 25, 0] })",
         featureId: this.id,
       });
     }
-    const resolved = axisVec === undefined ? (opts as { count: number; axis: [number, number, number]; angleDeg?: number }) : { ...opts, axis: axisVec };
+    const resolved = axisVec === undefined
+      ? (opts as { count: number; axis: [number, number, number]; angleDeg?: number; pivot?: [number, number, number] })
+      : { ...opts, axis: axisVec };
     const angleDeg = validateCircularPatternOpts(resolved, this.id);
     const pattern: PatternSpec = { kind: 'circular', count: resolved.count, axis: resolved.axis, angleDeg };
+    if (resolved.pivot !== undefined) pattern.pivot = resolved.pivot;
     return this.session.patternFeature(this, pattern);
   }
 
@@ -987,19 +996,26 @@ export class Shape {
    * or more faces: `{ face: 'top' }` leaves a tray, and an array such as
    * `{ face: ['top', 'bottom'] }` leaves a sleeve open at both ends. Pass
    * `{ closed: true }` to keep every face and leave a sealed internal cavity.
-   * Any key other than `face` or `closed` (`faces`, `enabled`, `direction`)
-   * throws `feature.invalid-args`.
+   * `direction: 'outward'` keeps the body as the cavity and grows the wall
+   * outside it (each face offset by `thickness`, sharp edges stay sharp).
+   * Any other key (`faces`, `enabled`) throws `feature.invalid-args`.
    */
   shell(
     thickness: Editable<number>,
-    opts: { face?: FaceSelector | CanonicalFace | string | readonly (FaceSelector | CanonicalFace | string)[]; closed?: boolean },
+    opts: {
+      face?: FaceSelector | CanonicalFace | string | readonly (FaceSelector | CanonicalFace | string)[];
+      closed?: boolean;
+      direction?: 'inward' | 'outward';
+    },
   ): Shape {
     assertScalarEdgeValue('shell', 'thickness', thickness, this.id);
     const request = resolveShellRequest(opts, this.id);
     if (request.closed) return this.session.edgeFeature('shell', this, 'thickness', thickness);
     const list = request.faces;
-    return this.session.edgeFeature('shell', this, 'thickness', thickness, { face: list[0] },
-      list.length > 1 ? { extraFaces: list.slice(1) } : undefined);
+    return this.session.edgeFeature('shell', this, 'thickness', thickness, { face: list[0] }, {
+      ...(list.length > 1 ? { extraFaces: list.slice(1) } : {}),
+      ...(request.outward ? { shellOutward: true } : {}),
+    });
   }
 
   /**
@@ -1008,24 +1024,34 @@ export class Shape {
    * @param angleDeg  Draft angle in degrees. Must be in (0, 90).
    *                  Positive = taper outward from the pull direction.
    * @param opts.face      Face(s) to draft. Accepts a canonical name
-   *                       (`'front'`, `'top'`, …), a face label, or a
-   *                       `FaceSelector` query. Same selector shape as
-   *                       `.shell()` and `.hole()`.
-   * @param opts.neutralPlane  The plane where drafted faces meet the
-   *                       un-tapered geometry (the "parting line"). Defaults
-   *                       to `opts.face` when omitted. Task 7 resolves this
-   *                       via `pickFace` and passes it to
+   *                       (`'front'`, `'top'`, …), a face label, a
+   *                       `FaceSelector` query, or an array of those to
+   *                       taper several faces in one feature. The faces share
+   *                       one pull direction and one neutral plane, so the
+   *                       result matches tapering them one by one.
+   * @param opts.neutralPlane  The planar face where the drafted faces keep
+   *                       their original position (the "parting line"), named
+   *                       by a canonical face name or a face label. It is
+   *                       resolved on the base solid and used exactly there;
+   *                       an unknown or non-planar name fails with
+   *                       `feature.invalid-args`. Omit it to derive the
+   *                       plane at the body extent opposite the pull
+   *                       direction. The lowerer passes it to
    *                       `BRepOffsetAPI_DraftAngle`.
    * @param opts.pullDir   Pull (demoulding) direction as a unit [x, y, z]
-   *                       vector. Defaults to the face normal at lower time
-   *                       when not supplied.
+   *                       vector. Defaults to a direction derived from the
+   *                       first selected face at lower time when not supplied.
    *
    * Lowering errors emit `feature.draft.failed` (Task 7).
    */
   draft(
     angleDeg: Editable<number>,
     opts: {
-      face: FaceSelector | CanonicalFace | string;
+      face:
+        | FaceSelector
+        | CanonicalFace
+        | string
+        | readonly (FaceSelector | CanonicalFace | string)[];
       neutralPlane?: CanonicalFace | string;
       pullDir?: [number, number, number];
     },
@@ -1035,8 +1061,12 @@ export class Shape {
   }
 
   /**
-   * Push or pull planar faces along their outward normals by `distance` mm.
-   * Positive grows the solid. A non-planar face is rejected by name.
+   * Push or pull faces along their outward normals by `distance` mm. Positive
+   * grows the solid. A planar face slides; a full 360° cylindrical face
+   * changes radius (a bore narrows, a boss widens). Every wall of a closed
+   * loop of planes and partial cylinders (a rounded slot, an obround boss)
+   * offsets together as one ring. A partial cylinder outside such a loop,
+   * cones and free-form faces are rejected by name.
    */
   offsetFaces(faces: FaceEditInput, distance: Editable<number>): Shape {
     return captureOffsetFaces(this.session, this, faces, distance);
@@ -1089,8 +1119,9 @@ export class Shape {
   ): Shape {
     const angleParam = toParam(angle, 'deg');
     const radiusParam = toParam(radius, 'mm');
-    // Capture-time validation on the resolved scalar values.
-    validateBendArgs(angleParam.evaluated, radiusParam.evaluated, this.id);
+    // Capture-time validation reads the live table; a symbolic param() is still 0 there.
+    const table = this.session.paramTable;
+    validateBendArgs(paramValue(angleParam, table), paramValue(radiusParam, table), this.id);
     // Reuse edgeFeature's selector-handling so .bend(...) accepts the same
     // shape as .fillet(...) / .shell(...). We piggyback on edgeFeature by
     // calling it with kind: 'sheetMetalBend' wedged into the same pipeline
@@ -1098,6 +1129,12 @@ export class Shape {
     // include 'sheetMetalBend', so we replicate its body here).
     return this.session.bendFeature(this, angleParam, radiusParam, edgeRef as EdgeSelector | { face: FaceSelector | CanonicalFace | string });
   }
+
+  /**
+   * Form an embossed stiffening bead along `[from -> to]` in flat-blank XY
+   * coordinates. Must trace its lineage to `sheetMetal(...)`.
+   */
+  bead(opts: SheetMetalBeadOpts): Shape { return this.session.beadFeature(this, opts); }
 
   /**
    * W2.2: Return the unfolded 2D flat-pattern of this bent sheet-metal Shape
@@ -1110,7 +1147,7 @@ export class Shape {
     // imported by captureSession.ts which is imported by everything).
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('../../kernel/backends/occt/flattenPattern') as typeof import('../../kernel/backends/occt/flattenPattern');
-    return mod.flattenPattern(this.session.getRecords(), this.id);
+    return mod.flattenPattern(this.session.resolvedRecords(), this.id);
   }
 
   /**
@@ -1195,38 +1232,32 @@ export class Shape {
    * `feature.invalid-args`.
    */
   cutout(profile: import('./sketch').PathBuilder | import('./sketch').Sketch, opts: EditableCutoutOpts): Shape {
-    assertCutoutOptionKeys(opts, this.id);
-    const resolved = resolveCutoutOpts(opts, this.session.paramTable);
-    validateCutoutOpts(resolved, this.id);
-    // Auto-close a bare PathBuilder. Duck-type on `.close` to avoid pulling
-    // PathBuilder/Sketch class identifiers from sketch.ts (which imports Shape
-    // from this module — would create a top-level circular dep).
-    const isPathBuilder = typeof (profile as { close?: unknown }).close === 'function';
-    const sketch: import('./sketch').Sketch = isPathBuilder
-      ? (profile as import('./sketch').PathBuilder).close()
-      : (profile as import('./sketch').Sketch);
-    const sketchRecord = this.session.getRecords().find(r => r.id === sketch.id);
-    const commands = (sketchRecord?.metadata as { commands?: import('./sketch').SketchCommand[] })?.commands ?? [];
-    validateCutoutProfile(commands, this.id);
-    const faceSel = normalizeFaceSelector(opts.face);
-    const { params, metadata } = serializeCutoutParams(faceSel, opts);
-    if (opts.name !== undefined) {
-      assertFeatureNameUniqueOnChain(this.session.getRecords(), this.id, opts.name);
-    } else {
-      metadata.ordinal = nextOrdinalForKindOnChain(this.session.getRecords(), this.id, 'cutout');
-    }
-    const inputs: Record<string, FeatureRef> = {
-      target: { kind: 'feature', id: this.id },
-      profile: { kind: 'feature', id: sketch.id },
-      face: buildFaceInputRef(this.id, faceSel),
-    };
-    if (opts.upToFace !== undefined) inputs.upToFace = buildUpToFaceInputRef(this.id, opts.upToFace);
-    return this.session.createShape({
-      kind: 'cutout',
-      inputs,
-      params,
-      metadata,
-    });
+    return captureCutout(this.session, this.id, profile, opts);
+  }
+
+  /**
+   * Sketch-driven additive extrude — the counterpart of `.cutout()`. The
+   * closed profile starts on `face` and grows outward along that face's
+   * normal, then fuses into the body as one solid. Useful for bosses, pads,
+   * lugs and keyed plates whose outline hole() cannot express.
+   *
+   * Profile (x, y) use the same face frame as `.cutout()` / `.hole()`: mm
+   * from the centre of the face's outer boundary, with x along hole u. On
+   * top, front and right, profile y runs along hole v; on bottom, back and
+   * left it runs the opposite way.
+   *
+   * End the pad with `depth` (a positive height in mm) or `upToFace` (a
+   * planar body face ahead of the entry face). The result must add material
+   * and stay one connected solid; a pad parked over a void or a target face
+   * at or behind the entry face fails instead of returning a disconnected
+   * body.
+   *
+   * The profile may mix lines, arcs, `spline`, `smoothSpline`, `ellipse` /
+   * `ellipseArc`, `hermiteG2` and `nurbsSegment` segments. An unknown `opts`
+   * key throws `feature.invalid-args`.
+   */
+  pad(profile: import('./sketch').PathBuilder | import('./sketch').Sketch, opts: EditablePadOpts): Shape {
+    return capturePad(this.session, this.id, profile, opts);
   }
 
   /**

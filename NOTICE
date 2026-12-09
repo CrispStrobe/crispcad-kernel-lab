@@ -51,6 +51,18 @@ The default font of Text, Lato Regular, is included unmodified (in dist/_fonts.j
 
 The license text is in fonts/OFL.txt.
 
+Optional native SolidWorks CAD import may invoke the external cadmpeg command
+(version 0.6.12 or newer). The CrispCAD kernel lab does not bundle or redistribute
+cadmpeg.
+The upstream project is available under the Apache License, Version 2.0:
+https://github.com/cadmpeg/cadmpeg
+
+The `occt-import-js` 0.0.23 package is licensed under LGPL-2.1. In the CrispCAD
+kernel lab it is a development dependency, outside the runtime closure; the IGES
+importer loads it only when called. Its license text is at
+licenses/occt-import-js/LICENSE.md. The IGES importer uses its IGES-to-mesh
+translation, then builds a validated faceted B-rep.
+
 SolidCraft reference oracle
 
 The case files under assets/reference-parts/solidcraft/cases/ are expected.json

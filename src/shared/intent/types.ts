@@ -113,6 +113,10 @@ export type { SurfaceId } from './surfaceRecord';
 
 export type CardinalPlane = 'xy' | 'xz' | 'yz';
 export type PlaneSpec = CardinalPlane | { plane: CardinalPlane; offset?: number };
+/** Plane accepted by the solid mirror feature. `origin` is any point on the
+ * plane and `normal` sets its orientation. The older cardinal forms remain
+ * valid and keep their existing meaning. */
+export type MirrorPlaneSpec = PlaneSpec | { origin: Vec3; normal: Vec3 };
 
 export type SketchAxis = 'x' | 'y';
 export type AxisSpec =
@@ -145,7 +149,7 @@ export type FeatureKind =
   // captured per call so each half is a normal Shape.
   | 'splitPlane'
   // edge/face features (v0.2+)
-  | 'fillet' | 'chamfer' | 'shell' | 'hole' | 'holes' | 'cutout' | 'draft' | 'moveFaces' | 'offsetFaces' | 'pattern'
+  | 'fillet' | 'chamfer' | 'shell' | 'hole' | 'holes' | 'cutout' | 'pad' | 'draft' | 'moveFaces' | 'offsetFaces' | 'pattern'
   // symmetric (v0.13+)
   | 'mirror'
   // imports (v0.3+)
@@ -159,7 +163,7 @@ export type FeatureKind =
   // assembly export (v0.6+) — Scene.toCompound() / Scene.toUnion()
   | 'assemblyExport'
   // specialty (v0.13+)
-  | 'sheetMetal' | 'sheetMetalBend' | 'sdf' | 'sdfMaterialize'
+  | 'sheetMetal' | 'sheetMetalBend' | 'sheetMetalBead' | 'sdf' | 'sdfMaterialize'
   // TPMS lattice infill of a body (mesh-solid result).
   | 'lattice'
   // W1.3 NURBS surfaces — escape paths from a `Surface` into the Shape pipeline.
@@ -204,9 +208,9 @@ export type FeatureKind =
   //   and multi-section sweep (BRepOffsetAPI_MakePipeShell).
   | 'curve3d'
   | 'variableSweep'
-  // NURBS Slice C: Coons patch from 4 boundary curves (BRepOffsetAPI_MakeFilling
-  //   per 2026-05-18 audit) and quintic Hermite transition curve (degree-5
-  //   nurbsCurve via JS-side Bezier control-point math).
+  // NURBS Slice C: filled surface from a closed loop of 3+ boundary curves
+  //   (BRepOffsetAPI_MakeFilling per 2026-05-18 audit) and quintic Hermite
+  //   transition curve (degree-5 nurbsCurve via JS-side Bezier control-point math).
   | 'surfaceFromBoundary'
   | 'hermiteG2'
   // W3 — face authoring: emboss text onto a target face (raise or recess
@@ -317,6 +321,9 @@ export interface CircularPatternSpec {
   count: number;
   axis: Vec3;
   angleDeg: number;
+  /** A point on the rotation axis in world mm. Absent means the world origin,
+   *  which is the behaviour every record written before `pivot` shipped. */
+  pivot?: Vec3;
 }
 
 export type PatternSpec = LinearPatternSpec | CircularPatternSpec | GridPatternSpec;
@@ -389,4 +396,25 @@ export function isValidPlaneSpec(value: unknown): value is PlaneSpec {
     return true;
   }
   return false;
+}
+
+export function isValidMirrorPlaneSpec(value: unknown): value is MirrorPlaneSpec {
+  if (isValidPlaneSpec(value)) return true;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+
+  const plane = value as Record<string, unknown>;
+  if (Object.keys(plane).length !== 2 || !Object.hasOwn(plane, 'origin') || !Object.hasOwn(plane, 'normal')) {
+    return false;
+  }
+  const origin = finitePlaneVector(plane.origin);
+  const normal = finitePlaneVector(plane.normal);
+  if (!origin || !normal) return false;
+  const normalLength = Math.hypot(normal[0], normal[1], normal[2]);
+  return Number.isFinite(normalLength) && normalLength > 1e-12;
+}
+
+function finitePlaneVector(value: unknown): Vec3 | undefined {
+  if (!Array.isArray(value) || value.length !== 3) return undefined;
+  if (!value.every((component) => typeof component === 'number' && Number.isFinite(component))) return undefined;
+  return value as Vec3;
 }

@@ -11,6 +11,8 @@ keywords:
   - reverse engineer a mesh
   - volume iou fidelity verdict
   - turned flange with bolt circle
+  - blender assembly to kernelcad
+  - multi-object obj to assembly
 when_to_use: >-
   You were handed an STL, OBJ or 3MF of a mostly prismatic mechanical component
   and need named params and real features, not the faceted solid lib.fromSTL
@@ -21,7 +23,19 @@ when_to_use: >-
   compares it with the mesh. Rely on the dimensions only when fidelity.verdict
   is faithful; otherwise read unmatchedRegions and the ledger. Snapped values
   are ledger facts whose ids are the param names, so resolve_assumptions turns
-  a correction straight into set_param overrides.
+  a correction straight into set_param overrides. For a multi-object export
+  (a Blender OBJ with one `o` per object, a 3MF with several build items, a
+  multi-solid STEP) pass assembly: true (CLI --assembly): every faithful part
+  keeps its features with part-prefixed params inside one assembly() script,
+  every other part is loaded from its own facets with lib.fromSTL and flagged
+  reconstruct.assembly.part-unsupported, and coaxial / planar-contact /
+  clearance relationships are measured and reported, never made into mates.
+  For 3MF, reconstruction reads the primary model identified by the package
+  StartPart relationship. Both modes apply build-item and component transforms
+  and convert the model unit to millimetres. They resolve Production references
+  to geometry in other model parts of the same archive. When a build is present,
+  only its placed mesh instances count toward max_triangles. Assembly mode
+  groups geometry by build item and returns its decoded object label in sourceName.
 ---
 
 ```typescript

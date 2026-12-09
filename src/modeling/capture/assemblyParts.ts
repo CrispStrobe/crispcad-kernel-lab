@@ -3,7 +3,7 @@
 import { assertTopoRefSafeName } from '../../kernel/naming/uniquenessValidator';
 import { KernelError } from '../../shared/intent/kernelError';
 import { invalidArgs } from '../../shared/intent/invalidArgs';
-import { isFabProcess } from '../../shared/fab';
+import { isPartProcess } from '../../shared/fab';
 import { optionalStockField, parseOptionalStockSpec } from '../../shared/stock';
 import type { EditableVec3, FeatureId, Param, Unit, Vec3, Vec3Param } from '../../shared/intent/types';
 import { formatScalarForError, isValidEditableVec3 } from '../../shared/intent/types';
@@ -36,6 +36,14 @@ import type {
 } from './assemblyTypes';
 import type { AssemblyState } from './assemblyState';
 import type { WrapGeomOptions, WrapGeomRecord } from '../mates/tendon';
+
+const assemblyPartRefs = new WeakSet<object>();
+
+/** Internal runtime check used to diagnose a script that returns a fluent
+ *  part reference instead of terminating the chain with `.model()`. */
+export function isAssemblyPartRef(value: unknown): value is AssemblyPartRef {
+  return typeof value === 'object' && value !== null && assemblyPartRefs.has(value);
+}
 
 function normalizeConnectors(
   partName: string,
@@ -600,6 +608,7 @@ export function makePartRef(
     solve: (poses) => owner.solve(poses),
     solvedModel: (...args) => owner.solvedModel(...args),
   };
+  assemblyPartRefs.add(ref);
   return ref;
 }
 
@@ -660,10 +669,10 @@ function resolvePartMaterialAndValidateOpts(
       );
     }
   }
-  if (opts.process !== undefined && !isFabProcess(opts.process)) {
+  if (opts.process !== undefined && !isPartProcess(opts.process)) {
     invalidArgs({
       api: `assembly.part('${name}', shape, { process })`, path: 'opts.process', got: opts.process,
-      requires: "one of '3d-print' | 'cnc' | 'sheet-cut'", example: "arm.part('bracket', box(10, 10, 10), { process: 'cnc' })", featureId: shape.id,
+      requires: "one of '3d-print' | 'cnc' | 'sheet-cut' | 'purchased'", example: "arm.part('bracket', box(10, 10, 10), { process: 'cnc' })", featureId: shape.id,
     });
   }
   validateMassKg(name, shape, opts.massKg);

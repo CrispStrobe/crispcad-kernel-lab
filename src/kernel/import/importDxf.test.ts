@@ -50,7 +50,7 @@ function splineEdge(opts: {
   degree: number;
   knots: number[];
   points: Array<[number, number]>;
-  weights?: number[];
+  weights?: Array<number | undefined>;
   tail?: Array<[number, string | number]>;
 }): HatchEdge {
   const { degree, knots, points, weights, tail = [] } = opts;
@@ -58,8 +58,10 @@ function splineEdge(opts: {
     spline: [
       [94, degree], [73, weights ? 1 : 0], [74, 0], [95, knots.length], [96, points.length],
       ...knots.map((k): [number, number] => [40, k]),
-      ...points.flatMap(([x, y], i): Array<[number, number]> =>
-        weights ? [[10, x], [20, y], [42, weights[i]]] : [[10, x], [20, y]]),
+      ...points.flatMap(([x, y], i): Array<[number, number]> => {
+        const weight = weights?.[i];
+        return weight === undefined ? [[10, x], [20, y]] : [[10, x], [20, y], [42, weight]];
+      }),
       ...tail,
     ],
   };
@@ -222,7 +224,50 @@ function periodicSquareSpline(weights?: readonly number[]): Array<[number, strin
   ];
 }
 
+const TRIANGULAR_SOLID: Array<[number, number]> = [
+  [10, 4], [20, 1], [11, 8], [21, 1], [12, 8], [22, 4], [13, 8], [23, 4],
+];
+
 describe('importDxfText — entities', () => {
+  it.each<{ fields: Array<[number, number]>; diagnostic: RegExp; label: string }>([
+    { fields: [[33, 5]], diagnostic: /SOLID at line \d+: corner 4 Z 5/, label: 'a raised corner' },
+    { fields: [[39, -2]], diagnostic: /SOLID at line \d+: thickness -2/, label: 'nonzero thickness' },
+    { fields: [[210, 1], [230, 0]], diagnostic: /SOLID at line \d+: extrusion direction/, label: 'a tilted plane' },
+  ])('refuses a SOLID with $label', ({ fields, diagnostic }) => {
+    const e = failure(() => importDxfText(entities([0, 'SOLID'], ...fields, ...TRIANGULAR_SOLID)));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(diagnostic);
+  });
+
+  it('skips paper-space entities before interpreting their geometry', () => {
+    const result = importDxfText(entities(
+      [0, 'INSERT'], [67, 1], [66, 1], [2, 'LAYOUT_TITLE'],
+      [0, 'ATTRIB'], [0, 'SEQEND'],
+      [0, '3DFACE'], [67, 1],
+      [0, 'CIRCLE'], [67, 0], [10, 4], [20, 6], [40, 2],
+    ));
+    expect(result.regions.map(region => region.areaMm2)).toEqual([expect.closeTo(4 * Math.PI, 7)]);
+    expect(result.ignoredEntities).toEqual([
+      expect.stringMatching(/^INSERT .* in paper space$/),
+      expect.stringMatching(/^ATTRIB .* in paper space$/),
+      expect.stringMatching(/^3DFACE .* in paper space$/),
+    ]);
+  });
+
+  it('directs a paper-space-only drawing back to model space', () => {
+    expect(() => importDxfText(entities(
+      [0, 'CIRCLE'], [67, 1], [10, 4], [20, 6], [40, 2],
+    ))).toThrow(/no usable 2D model-space geometry.*Move the desired profile to model space/);
+  });
+
+  it('distinguishes the entity space flag from application-defined data', () => {
+    const result = importDxfText(entities(
+      [0, 'CIRCLE'], [102, '{CUSTOM'], [67, 1], [102, '}'], [10, 4], [20, 6], [40, 2],
+    ));
+    expect(result.regions).toHaveLength(1);
+    expect(result.ignoredEntities).toEqual([]);
+  });
+
   it('keeps rational clamped DXF SPLINE geometry in the exact NURBS sketch command', () => {
     const r = importDxfText(entities(
       ...RATIONAL_QUARTER_CIRCLE,
@@ -575,12 +620,12 @@ describe('importDxfText — entities', () => {
     { line: [x0, y0, x1, y0] }, { line: [x1, y0, x1, y1] }, { line: [x1, y1, x0, y1] }, { line: [x0, y1, x0, y0] },
   ];
 
-  it('reads a full elliptic-arc HATCH edge as an exact rational NURBS hole', () => {
+  it.each([0, 31])('reads a full elliptic-arc HATCH edge starting at %d° as an exact hole', start => {
     // Semi-axes 8 and 4 (major axis (8, 0), ratio 0.5) inside a 40 x 20 plate.
     const r = importDxfText(hatch(
       [91, 2],
       ...edgePath(rectangle(0, 0, 40, 20)),
-      ...edgePath([{ ellipse: [20, 10, 8, 0, 0.5, 0, 360, 1] }]),
+      ...edgePath([{ ellipse: [20, 10, 8, 0, 0.5, start, start + 360, 1] }]),
       [75, 0],
     ));
     expect(r.regions).toHaveLength(1);
@@ -623,14 +668,46 @@ describe('importDxfText — entities', () => {
     expectArea(r.regions[0].areaMm2, Math.PI * 20 * 10 - Math.PI);
   });
 
-  it('refuses an elliptic-arc HATCH edge whose end angles are not on an axis', () => {
-    // Readers disagree whether 50/51 are angles or ellipse parameters; the
-    // two readings give different curves here, so the edge is refused.
+  const rayAngle = Math.atan(Math.sqrt(3) / 2) * 180 / Math.PI;
+  it.each([
+    { encoding: 'geometric angles, clockwise', start: 360 - rayAngle, end: rayAngle, ccw: 0 },
+    { encoding: 'parameters, counter-clockwise', start: 300, end: 60, ccw: 1 },
+  ])('uses the joined chord to resolve off-axis HATCH endpoints ($encoding)', ({ start, end, ccw }) => {
+    // Parameters -60° to +60° on the ellipse centered at the origin.
+    const r = importDxfText(hatch(
+      [91, 1],
+      ...edgePath([
+        { ellipse: [0, 0, 10, 0, 0.5, start, end, ccw] },
+        { line: [5, 5 * Math.sqrt(3) / 2, 5, -5 * Math.sqrt(3) / 2] },
+      ]),
+      [75, 0],
+    ));
+    expect(r.regions).toHaveLength(1);
+    expectArea(r.regions[0].areaMm2, 25 * (2 * Math.PI / 3 - Math.sqrt(3) / 2));
+    const points = nurbsCommands(r.regions[0].commands).flatMap(arc => nurbsSamples(arc));
+    for (const [x, y] of points) {
+      expect(x).toBeGreaterThanOrEqual(5 - 1e-12);
+      expect((x / 10) ** 2 + (y / 5) ** 2).toBeCloseTo(1, 12);
+    }
+  });
+
+  it('refuses an off-axis elliptic HATCH path when both angle conventions close', () => {
+    expect(() => importDxfText(hatch(
+      [91, 1],
+      ...edgePath([
+        { ellipse: [0, 0, 10, 0, 0.5, 30, 210, 1] },
+        { ellipse: [0, 0, 10, 0, 0.5, 210, 390, 1] },
+      ]),
+      [75, 0],
+    ))).toThrow(/both angle conventions close/);
+  });
+
+  it('refuses an off-axis elliptic HATCH path when neither angle convention closes', () => {
     expect(() => importDxfText(hatch(
       [91, 1],
       ...edgePath([{ ellipse: [0, 0, 10, 0, 0.5, 30, 180, 1] }, { line: [-10, 0, 10, 0] }]),
       [75, 0],
-    ))).toThrow(/elliptic-arc boundary edge from 30 to 180 degrees/);
+    ))).toThrow(/boundary edge 1 does not join edge 2/);
   });
 
   it('reads a HATCH spline edge as an exact NURBS segment', () => {
@@ -676,6 +753,32 @@ describe('importDxfText — entities', () => {
     for (const [x, y] of nurbsSamples(curve)) expect(Math.hypot(x, y)).toBeCloseTo(20, 12);
   });
 
+  it('uses unit weights for a rational HATCH spline with no group 42 records', () => {
+    const r = importDxfText(hatch(
+      [91, 1],
+      ...edgePath([
+        { line: [0, 0, 20, 0] },
+        splineEdge({ degree: 2, knots: [0, 0, 0, 1, 1, 1], points: [[20, 0], [20, 20], [0, 20]], weights: [] }),
+        { line: [0, 20, 0, 0] },
+      ]),
+      [75, 0],
+    ));
+    const [curve] = nurbsCommands(r.regions[0].commands);
+    expect(curve.weights?.map(weight => weight.evaluated)).toEqual([1, 1, 1]);
+  });
+
+  it('refuses an explicit zero HATCH spline weight', () => {
+    expect(() => importDxfText(hatch(
+      [91, 1],
+      ...edgePath([
+        { line: [0, 0, 20, 0] },
+        splineEdge({ degree: 2, knots: [0, 0, 0, 1, 1, 1], points: [[20, 0], [20, 20], [0, 20]], weights: [1, 0, 1] }),
+        { line: [0, 20, 0, 0] },
+      ]),
+      [75, 0],
+    ))).toThrow(/control-point weights must be positive/);
+  });
+
   it('refuses fit-point-only HATCH spline edges', () => {
     expect(() => importDxfText(hatch(
       [91, 1],
@@ -687,13 +790,18 @@ describe('importDxfText — entities', () => {
     ))).toThrow(/spline boundary edge has no control points/);
   });
 
-  it('refuses HATCH paths outside the XY plane', () => {
+  it.each([
+    { elevation: 5, normal: [0, 0, 1], diagnostic: /only a zero-elevation XY boundary/ },
+    { elevation: 5, normal: [0, 0, -1], diagnostic: /only a zero-elevation XY boundary/ },
+    { elevation: 0, normal: [1, 0, 0], diagnostic: /extrusion direction .* is not \+Z or -Z/ },
+  ])('refuses HATCH paths outside the XY plane (elevation $elevation, normal $normal)', ({ elevation, normal, diagnostic }) => {
     const text = entities(
       [0, 'HATCH'], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbHatch'],
-      [10, 0], [20, 0], [30, 5], [210, 0], [220, 0], [230, 1], [2, 'SOLID'], [70, 1], [71, 0],
+      [10, 0], [20, 0], [30, elevation], [210, normal[0]], [220, normal[1]], [230, normal[2]],
+      [2, 'SOLID'], [70, 1], [71, 0],
       [91, 1], [92, 3],
     );
-    expect(() => importDxfText(text)).toThrow(/only a zero-elevation XY boundary/);
+    expect(() => importDxfText(text)).toThrow(diagnostic);
   });
 
   it('reads a closed LWPOLYLINE as one region with exact area', () => {
@@ -764,6 +872,37 @@ describe('importDxfText — entities', () => {
     expect(r.regions).toHaveLength(1);
     expect(r.regions[0].areaMm2).toBeCloseTo(12, 9);
   });
+
+  it('joins a flat open 3D POLYLINE to a LINE in world coordinates', () => {
+    const r = importDxfText(entities(
+      [0, 'POLYLINE'], [70, 8], [230, -1],
+      [0, 'VERTEX'], [70, 32], [10, 4], [20, 1], [30, 0],
+      [0, 'VERTEX'], [70, 32], [10, 8], [20, 1], [30, 0],
+      [0, 'VERTEX'], [70, 32], [10, 8], [20, 4], [30, 0],
+      [0, 'SEQEND'],
+      [0, 'LINE'], [10, 8], [20, 4], [11, 4], [21, 1],
+    ));
+    expect(r.regions).toHaveLength(1);
+    expect(r.regions[0].areaMm2).toBeCloseTo(6, 9);
+  });
+
+  it('rejects a 3D POLYLINE with a raised vertex even when its XY contour closes', () => {
+    const e = failure(() => importDxfText(entities(
+      [0, 'POLYLINE'], [70, 9],
+      [0, 'VERTEX'], [70, 32], [10, 0], [20, 0], [30, 0],
+      [0, 'VERTEX'], [70, 32], [10, 4], [20, 0], [102, '{APP'], [30, 0], [102, '}'], [30, 6],
+      [0, 'VERTEX'], [70, 32], [10, 4], [20, 3], [30, 0],
+      [0, 'SEQEND'],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/3D POLYLINE VERTEX at line \d+: world Z 6 leaves the XY plane/);
+  });
+
+  it.each([17, 64])('keeps mesh POLYLINE flags %i out of sketch import', flags => {
+    const e = failure(() => importDxfText(entities([0, 'POLYLINE'], [70, flags], [0, 'SEQEND'])));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toContain(`flags=${flags} marks it as a mesh`);
+  });
 });
 
 describe('importDxfText — INSERT block references', () => {
@@ -797,6 +936,16 @@ describe('importDxfText — INSERT block references', () => {
   const radius = 5 / Math.sin(theta / 2);
   const BULGE_SEGMENT_AREA = (radius * radius / 2) * (theta - Math.sin(theta));
 
+  it('places a triangular SOLID in a block with three distinct boundary edges', () => {
+    const r = importDxfText(drawing(
+      block('GUSSET', [4, 1], [0, 'SOLID'], ...TRIANGULAR_SOLID),
+      [[0, 'INSERT'], [2, 'GUSSET'], [10, 20], [20, 30], [41, 2]],
+    ));
+    expect(r.regions).toHaveLength(1);
+    expect(r.regions[0]).toMatchObject({ areaMm2: 12, segmentCount: 3 });
+    expect(bounds(r)).toEqual({ xs: [20, 28], ys: [30, 33] });
+  });
+
   it('places block geometry at the insertion point with rotation and uniform scale', () => {
     // (x, y) -> 2 * rot90(x, y) + (100, 50): the 10 x 5 square becomes 10 x 20.
     const r = importDxfText(drawing(
@@ -810,6 +959,38 @@ describe('importDxfText — INSERT block references', () => {
     expect(b.xs[1]).toBeCloseTo(100, 9);
     expect(b.ys[0]).toBeCloseTo(50, 9);
     expect(b.ys[1]).toBeCloseTo(70, 9);
+  });
+
+  function placed3dPolyline(flags: number, vertexZ = 0): string {
+    return drawing(
+      block('TRIANGLE', [4, 1],
+        [0, 'POLYLINE'], [70, flags], [230, -1],
+        [0, 'VERTEX'], [70, 32], [10, 4], [20, 1], [30, 0],
+        [0, 'VERTEX'], [70, 32], [10, 8], [20, 1], [30, vertexZ],
+        [0, 'VERTEX'], [70, 32], [10, 8], [20, 4], [30, 0],
+        [0, 'SEQEND'],
+        [0, 'LINE'], [10, 8], [20, 4], [11, 4], [21, 1]),
+      [[0, 'INSERT'], [2, 'TRIANGLE'], [10, 20], [20, 30], [41, 2]],
+    );
+  }
+
+  it('joins a flat open 3D POLYLINE to a LINE in the same block', () => {
+    const r = importDxfText(placed3dPolyline(8));
+    expect(r.regions).toHaveLength(1);
+    expect(r.regions[0].areaMm2).toBeCloseTo(12, 9);
+    expect(bounds(r)).toEqual({ xs: [20, 28], ys: [30, 33] });
+  });
+
+  it('rejects a raised 3D POLYLINE vertex inside a flat block', () => {
+    const e = failure(() => importDxfText(placed3dPolyline(8, 6)));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/3D POLYLINE VERTEX at line \d+: world Z 6 leaves the XY plane/);
+  });
+
+  it.each([10, 12])('rejects a fitted 3D POLYLINE with flags %i inside a flat block', flags => {
+    const e = failure(() => importDxfText(placed3dPolyline(flags)));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/POLYLINE at line \d+: 3D polyline profiles must use straight segments/);
   });
 
   it('keeps a HATCH hole inside its profile when the block is inserted with a non-uniform scale', () => {
@@ -838,6 +1019,87 @@ describe('importDxfText — INSERT block references', () => {
     const b = bounds(r);
     expect(b.xs[0]).toBeCloseTo(-5, 9);
     expect(b.xs[1]).toBeCloseTo(5, 9);
+  });
+
+  it('refuses an INSERT whose insertion point leaves the XY plane', () => {
+    const e = failure(() => importDxfText(drawing(
+      block('SQ', [0, 0], ...SQUARE_10x5),
+      [[0, 'INSERT'], [2, 'SQ'], [10, 0], [20, 0], [30, 5]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/INSERT at line \d+: insertion point Z 5 leaves the XY plane/);
+  });
+
+  it('refuses a raised INSERT even when application data gives a zero Z', () => {
+    const e = failure(() => importDxfText(drawing(
+      block('SQ', [0, 0], ...SQUARE_10x5),
+      [[0, 'INSERT'], [102, '{PLACEMENT_NOTE'], [10, 0], [20, 0], [30, 0], [102, '}'],
+        [2, 'SQ'], [10, 100], [20, 50], [30, 5]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/INSERT at line \d+: insertion point Z 5 leaves the XY plane/);
+  });
+
+  it('places a flat INSERT from its own tags with a named application-data closer', () => {
+    const r = importDxfText(drawing(
+      block('SQ', [0, 0], ...SQUARE_10x5),
+      [[0, 'INSERT'], [102, '{PLACEMENT_NOTE'], [10, 0], [20, 0], [30, 0], [102, 'PLACEMENT_NOTE}'],
+        [2, 'SQ'], [10, 100], [20, 50], [30, 0]],
+    ));
+    expect(r.regions).toHaveLength(1);
+    expect(r.regions[0].areaMm2).toBeCloseTo(50, 9);
+    expect(bounds(r)).toEqual({ xs: [100, 110], ys: [50, 55] });
+  });
+
+  it('refuses a block whose base point leaves the XY plane', () => {
+    const e = failure(() => importDxfText(drawing(
+      [
+        [0, 'BLOCK'], [8, '0'], [2, 'SQ'], [70, 0], [10, 0], [20, 0], [30, 5], [3, 'SQ'],
+        ...SQUARE_10x5,
+        [0, 'ENDBLK'], [8, '0'],
+      ],
+      [[0, 'INSERT'], [2, 'SQ'], [10, 0], [20, 0]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/block "SQ" base point Z 5 leaves the XY plane/);
+  });
+
+  it('refuses a block-local polyline elevation that would be flattened', () => {
+    const e = failure(() => importDxfText(drawing(
+      block('SQ', [0, 0],
+        [0, 'LWPOLYLINE'], [90, 4], [70, 1], [38, 6],
+        [10, 0], [20, 0],
+        [10, 10], [20, 0],
+        [10, 10], [20, 10],
+        [10, 0], [20, 10]),
+      [[0, 'INSERT'], [2, 'SQ'], [10, 0], [20, 0]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/LWPOLYLINE at line \d+: elevation 6 in object coordinates/);
+  });
+
+  it('refuses a block-local circle centre that leaves the XY plane', () => {
+    const e = failure(() => importDxfText(drawing(
+      block('C', [0, 0], [0, 'CIRCLE'], [10, 0], [20, 0], [30, 6], [40, 2]),
+      [[0, 'INSERT'], [2, 'C'], [10, 0], [20, 0]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/CIRCLE at line \d+: center Z 6 in object coordinates/);
+  });
+
+  it('refuses a block-local legacy polyline elevation that would be flattened', () => {
+    const e = failure(() => importDxfText(drawing(
+      block('P', [0, 0],
+        [0, 'POLYLINE'], [70, 1], [30, 4],
+        [0, 'VERTEX'], [10, 0], [20, 0],
+        [0, 'VERTEX'], [10, 10], [20, 0],
+        [0, 'VERTEX'], [10, 10], [20, 10],
+        [0, 'VERTEX'], [10, 0], [20, 10],
+        [0, 'SEQEND']),
+      [[0, 'INSERT'], [2, 'P'], [10, 0], [20, 0]],
+    )));
+    expect(e.reason).toBe('unsupported-entity');
+    expect(e.message).toMatch(/POLYLINE at line \d+: elevation 4 in object coordinates/);
   });
 
   it('flips the bulge direction when a negative X scale mirrors the block', () => {

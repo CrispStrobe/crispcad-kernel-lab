@@ -194,6 +194,14 @@ export const FEATURE_CODES = {
     group: 'feature',
     description: 'A solid primitive or sweep-family create lowered to an empty or zero-volume shape; the result has no material.',
   },
+  'feature.sweep.invalid-result': {
+    hintTemplate:
+      "A transitionMode: 'round' sweep returned a body whose shell is not closed, so no solid can be measured or exported. For a circular (or any closed) profile, pass bendRadius on the polyline sweep: it replaces each sharp corner with an exact tangent arc and builds one valid solid. Otherwise author the arc into the rail itself (or use spine: 'smooth' on a sampled rail) and sweep with transitionMode 'right'. The round corner sews only for some profiles — a polygonal profile builds, a circular one does not.",
+    nextAction: { kind: 'rewrite-feature', guidance: 'pass bendRadius to the polyline sweep (exact tangent-arc corners, one valid solid), or put the bend radius into the rail, instead of a round corner on a sharp polyline' },
+    defaultSeverity: 'error',
+    group: 'feature',
+    description: 'A round-corner sweep returned a body that fails solid-level BRepCheck (unsewn tangent-arc corner faces); the invalid body is refused instead of measured or exported.',
+  },
   'feature.result.absurd-geometry': {
     hintTemplate:
       'The kernel returned a result with a non-finite or runaway bounding box, a non-positive volume, or a shell larger than the solid it hollowed. Treat the feature as failed: change the operation (e.g. hollow with a boolean subtract of an inner body instead of shell()), simplify the input faces, or reduce the thickness/offset, then re-run.',
@@ -411,6 +419,17 @@ export const FEATURE_CODES = {
     group: 'feature',
     description: '.flattenPattern() was called on a Shape with more than 2 bends, exceeding the slice-1 limit.',
   },
+  'feature.flattenPattern.post-bend-geometry': {
+    hintTemplate:
+      'A cut or feature made after .bend() is not on the flat base plane, so its XY projection is not the flat pattern. Cut the flat blank before bending, keep post-bend cuts on the unbent base, or flatten an upstream blank Shape.',
+    nextAction: {
+      kind: 'rewrite-feature',
+      guidance: 'move the post-bend cut onto the flat blank before .bend(), or cut only the unbent base',
+    },
+    defaultSeverity: 'error',
+    group: 'feature',
+    description: 'A post-bend feature cannot be unfolded into the flat pattern and would otherwise be dropped silently.',
+  },
   'feature.sheetMetal.crossing-bends': {
     hintTemplate:
       'An { atX } and an { atY } bend line cross (bend lines span the whole blank). Notch the blank outline at the corner (corner relief, at least one bend allowance past each line) so each flange folds on its own, or fold the flanges as separate parts.',
@@ -426,6 +445,22 @@ export const FEATURE_CODES = {
     defaultSeverity: 'error',
     group: 'feature',
     description: 'A .bend() produced several solids, an invalid solid, or lost / overlapped material.',
+  },
+  'feature.sheetMetal.bead-out-of-bounds': {
+    hintTemplate:
+      'The stiffening bead footprint (segment expanded by width / 2) extends outside the sheet blank outline. Move from/to inward by at least width / 2 or narrow width.',
+    nextAction: { kind: 'fix-arg', field: 'from' },
+    defaultSeverity: 'error',
+    group: 'feature',
+    description: 'A .bead() footprint extends beyond the sheet-metal blank outline.',
+  },
+  'feature.sheetMetal.bead-crosses-bend': {
+    hintTemplate:
+      'A stiffening bead overlaps a sheet-metal bend zone (bend line ± bendAllowance / 2). Shorten or shift the bead so its footprint clears every bend zone.',
+    nextAction: { kind: 'fix-arg', field: 'from' },
+    defaultSeverity: 'error',
+    group: 'feature',
+    description: 'A .bead() footprint collides with or crosses a sheet-metal bend zone.',
   },
   // Draft (1) — Slice E Task 6/7
   'feature.face-edit.rejected': {
@@ -467,6 +502,14 @@ export const FEATURE_CODES = {
     defaultSeverity: 'error',
     group: 'feature',
     description: 'draft() returned a solid with the same volume and the same faces as its input.',
+  },
+  'feature.draft.tangent-propagated': {
+    hintTemplate:
+      'A draft follows tangent edges. To taper only the selected wall, draft before you fillet the edges that join it to its neighbours. To keep the whole loop drafted, select every wall in the tangent chain.',
+    nextAction: { kind: 'inspect-message' },
+    defaultSeverity: 'warn',
+    group: 'feature',
+    description: 'draft() also tapered planar walls that were not selected, because they are tangent to a selected face through blends.',
   },
   'feature.draft.neutral-plane-derived': {
     hintTemplate:

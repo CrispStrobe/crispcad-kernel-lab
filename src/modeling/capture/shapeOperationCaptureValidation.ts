@@ -3,8 +3,10 @@
 import type { FeatureRecord } from '../../shared/intent/featureRecord';
 import type { FeatureId, Param } from '../../shared/intent/types';
 import type { Editable } from '../../shared/runtime/paramRef';
+import type { ParamTable } from '../../shared/runtime/paramTable';
 import { invalidArgs } from '../../shared/intent/invalidArgs';
 import {
+  buildBeadFeatureSpec,
   buildBendFeatureSpec,
   buildDraftFeatureSpec,
   buildFaceEditFeatureSpec,
@@ -20,6 +22,7 @@ import {
   type VariableEdgeGroup,
   type VariableEdgeValueKey,
 } from './shapeOperationFeatureRecords';
+import { validateBeadOptions, type SheetMetalBeadOpts } from '../sheetMetalBead';
 
 export function createScalarEdgeFeatureCaptureSpec(
   records: readonly FeatureRecord[],
@@ -43,6 +46,17 @@ export function createBendFeatureCaptureSpec(
 ): ShapeOperationFeatureSpec {
   requireRecord(records, baseId, `bend: base shape '${baseId}' is not from this CaptureSession`);
   return buildBendFeatureSpec(baseId, angleParam, radiusParam, selector);
+}
+
+export function createBeadFeatureCaptureSpec(
+  records: readonly FeatureRecord[],
+  baseId: FeatureId,
+  opts: SheetMetalBeadOpts,
+  paramTable?: ParamTable,
+): ShapeOperationFeatureSpec {
+  requireRecord(records, baseId, `bead: base shape '${baseId}' is not from this CaptureSession`);
+  const validated = validateBeadOptions(opts, baseId, paramTable);
+  return buildBeadFeatureSpec(baseId, validated.params, validated.profile, validated.side);
 }
 
 export function createFaceEditCaptureSpec(
@@ -93,6 +107,19 @@ function assertDraftOptions(opts: unknown, featureId: FeatureId): void {
       got: (opts as Record<string, unknown>)[unknown],
       requires: `a known option key; draft accepts ${[...DRAFT_OPTION_KEYS].join(', ')}`,
       example: DRAFT_EXAMPLE,
+      featureId,
+    });
+  }
+  const face = (opts as { face?: unknown }).face;
+  const faces = Array.isArray(face) ? face : [face];
+  if (faces.length === 0 || faces.some((f) => f === undefined || f === null || f === '' || Array.isArray(f))) {
+    invalidArgs({
+      api: 'draft(angleDeg, { face })',
+      path: 'opts.face',
+      got: face,
+      requires:
+        "the face to taper, as a canonical name ('front'), a label, a FaceSelector query, or a non-empty array of those to taper several faces together",
+      example: "box(40, 30, 10).draft(3, { face: ['front', 'back'] })",
       featureId,
     });
   }

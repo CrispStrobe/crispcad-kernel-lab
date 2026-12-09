@@ -5,8 +5,10 @@ import {
   type FeatureIdGenerator, type SurfaceIdGenerator,
 } from '../../shared/intent/featureId';
 import type { FeatureRecord, ShapeTransform } from '../../shared/intent/featureRecord';
-import type { FeatureId, FeatureKind, FeatureRef, Param, PatternSpec, PlaneSpec, Vec3, Vec3Param } from '../../shared/intent/types';
-import type { SurfaceRecord, SurfaceId, NurbsSurfaceData, SurfaceTrimData } from '../../shared/intent/surfaceRecord';
+import type { FeatureId, FeatureKind, FeatureRef, Param, PatternSpec, MirrorPlaneSpec, Vec3, Vec3Param } from '../../shared/intent/types';
+import type {
+  SurfaceRecord, SurfaceId, NurbsSurfaceData, SurfaceTrimData,
+} from '../../shared/intent/surfaceRecord';
 import type { RenderEnvironmentSpec } from '../../shared/intent/renderEnvironmentRecord';
 import type { CameraTargetSpec } from '../../shared/intent/cameraTargetRecord';
 import type { AnimationViewSpec } from '../../shared/intent/animationViewRecord';
@@ -21,29 +23,18 @@ import { ShapeVersions, appendTransformInPlace, type VersionedOp } from './shape
 export type { VersionedOp } from './shapeVersions';
 import { Sketch } from './sketch';
 import { SurfaceProxy } from './surfaceProxy';
-import type {
-  AssemblyConnectorFrameStored,
-  AssemblyConnectorRef,
-  AssemblyPartOpts,
-  AssemblyPartRef,
-} from './assembly';
+import type { AssemblyConnectorFrameStored, AssemblyConnectorRef, AssemblyPartOpts, AssemblyPartRef } from './assembly';
 import { ParamTable, type SerializedParamTable } from '../../shared/runtime/paramTable';
 import type { SoftWarning } from '../../shared/runtime/softWarning';
-import { collectParamRefs } from '../../shared/runtime/resolveParams';
+import { collectParamRefs, resolveParams } from '../../shared/runtime/resolveParams';
 import { paramRefsToParams } from '../../shared/runtime/editableHelpers';
 import type { Editable } from '../../shared/runtime/paramRef';
-import {
-  captureCallSite,
-  type ScriptLocationResolver,
-} from '../runtime/scriptLocationCapture';
+import { captureCallSite, type ScriptLocationResolver } from '../runtime/scriptLocationCapture';
 import type { ShapeBackend } from '../../kernel/backends/backend';
 import { KernelError } from '../../shared/intent/kernelError';
 import {
-  buildAnimationViewFeatureSpec,
-  buildCameraTargetFeatureSpec,
-  buildReferenceImageFeatureSpec,
-  buildRenderEnvironmentFeatureSpec,
-  type ReferenceImageCaptureArgs,
+  buildAnimationViewFeatureSpec, buildCameraTargetFeatureSpec, buildReferenceImageFeatureSpec,
+  buildRenderEnvironmentFeatureSpec, type ReferenceImageCaptureArgs,
 } from './virtualFeatureRecords';
 import {
   buildCurve3DFeatureSpec,
@@ -78,16 +69,18 @@ import {
   type SolvedAssemblyMateMetadata,
 } from './assemblyFeatureRecords';
 import {
+  createBeadFeatureCaptureSpec,
   createBendFeatureCaptureSpec,
   createDraftFeatureCaptureSpec,
   createFaceEditCaptureSpec,
   createScalarEdgeFeatureCaptureSpec,
   createVariableEdgeFeatureCaptureSpec,
 } from './shapeOperationCaptureValidation';
+import type { SheetMetalBeadOpts } from '../sheetMetalBead';
 import {
   buildFaceInputRef,
+  type DraftFaceInput,
   type ShapeOperationEdgeSelector,
-  type ShapeOperationFaceSelector,
 } from './shapeOperationFeatureRecords';
 import {
   validateConnectorManifest,
@@ -468,12 +461,12 @@ export class CaptureSession {
   }
 
   /**
-   * NURBS Slice C: capture a Coons-patch surface built from 4 boundary curves.
-   * The 4 `curveIds` must reference `curve3d` feature records already on the
-   * session, in walk order (bottom, right, top, left). Endpoint-coincidence
-   * is verified within 1e-6 mm via the curves' `pointAt(0)` / `pointAt(1)`
-   * (OCCT must be initialised, since the proxy evaluator lowers each curve
-   * lazily on first sample).
+   * NURBS Slice C: capture a filled surface built from a closed loop of 3 or
+   * more boundary curves. The `curveIds` must reference `curve3d` feature
+   * records already on the session, in walk order (each curve starts where the
+   * previous one ends). Endpoint-coincidence is verified within 1e-6 mm via
+   * the curves' `pointAt(0)` / `pointAt(1)` (OCCT must be initialised, since
+   * the proxy evaluator lowers each curve lazily on first sample).
    *
    * Validation diagnostics ride on the `SurfaceRecord.diagnostics` field
    * (mirrors the `addCurve3D` pattern of producing the record regardless of
@@ -896,7 +889,7 @@ export class CaptureSession {
     });
   }
 
-  mirrorFeature(base: Shape, plane: PlaneSpec): Shape {
+  mirrorFeature(base: Shape, plane: MirrorPlaneSpec): Shape {
     if (!this.records.some(r => r.id === base.id)) {
       throw new Error(`mirror: base shape '${base.id}' is not from this CaptureSession`);
     }
@@ -1069,6 +1062,11 @@ export class CaptureSession {
     ));
   }
 
+  /** Capture a `kind: 'sheetMetalBead'` FeatureRecord (formed stiffening bead). */
+  beadFeature(base: Shape, opts: SheetMetalBeadOpts): Shape {
+    return this.createShape(createBeadFeatureCaptureSpec(this.records, base.id, opts, this.paramTable));
+  }
+
   /**
    * Slice E Task 6: capture a `kind: 'draft'` FeatureRecord.
    * The shape-operation record builder owns selector serialization and
@@ -1092,22 +1090,9 @@ export class CaptureSession {
   draftFeature(
     base: Shape,
     angleDeg: Editable<number>,
-    opts: {
-      face: import('./proxy').FaceSelector | string;
-      neutralPlane?: string;
-      pullDir?: [number, number, number];
-    },
+    opts: { face: DraftFaceInput; neutralPlane?: string; pullDir?: [number, number, number] },
   ): Shape {
-    return this.createShape(createDraftFeatureCaptureSpec(
-      this.records,
-      base.id,
-      angleDeg,
-      opts as {
-        face: ShapeOperationFaceSelector | string;
-        neutralPlane?: string;
-        pullDir?: [number, number, number];
-      },
-    ));
+    return this.createShape(createDraftFeatureCaptureSpec(this.records, base.id, angleDeg, opts));
   }
 
   variableEdgeFeature(
@@ -1135,6 +1120,12 @@ export class CaptureSession {
 
   getRecords(): readonly FeatureRecord[] {
     return this.records;
+  }
+
+  /** Records with every `param(...)` ref resolved against the live param
+   *  table, for capture-time derived views (`flattenPattern`). */
+  resolvedRecords(): FeatureRecord[] {
+    return this.records.map(r => resolveParams(r, this.paramTable) as FeatureRecord);
   }
 
   /** Remove the probe scene record `id` that an in-script query

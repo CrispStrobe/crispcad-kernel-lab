@@ -34,6 +34,7 @@ import {
   type BooleanAttemptPlan,
   type BooleanStrategy,
 } from './booleanRecovery';
+import { appendSolidArguments } from './booleanArguments';
 import { nearCoincidentGap } from './nearCoincidentFaces';
 import { registerOcctResetHook } from './backendInit';
 
@@ -573,8 +574,8 @@ function attemptBoolean(
   const toolList = new o.TopTools_ListOfShape_1();
   const builder = newBuilder(o, op);
   try {
-    args.Append_1(inputs[0]);
-    for (const t of inputs.slice(1)) toolList.Append_1(t);
+    appendSolidArguments(oc, args, inputs[0]);
+    for (const t of inputs.slice(1)) appendSolidArguments(oc, toolList, t);
     builder.SetArguments(args);
     builder.SetTools(toolList);
     builder.SetToFillHistory(true);

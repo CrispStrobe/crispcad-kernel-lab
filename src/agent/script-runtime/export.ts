@@ -85,13 +85,13 @@ export { stlNotWatertightDiagnostic, brepInvalidDiagnostic } from './exportDiagn
 export type { GcodeStats } from '../../kernel/export/gcode/gcodeHeaderParser';
 
 export type ExportFormat =
-  | 'stl' | 'step' | 'dxf' | '3mf' | 'glb' | 'asset-pack' | 'obj' | 'ply' | 'usd' | 'svg-drawing' | 'pdf-drawing'
+  | 'stl' | 'step' | 'brep' | 'dxf' | '3mf' | 'glb' | 'asset-pack' | 'obj' | 'ply' | 'usd' | 'svg-drawing' | 'pdf-drawing'
   | 'urdf' | 'srdf' | 'sdf-gazebo' | 'gcode' | 'usd-isaac'
   | 'bom-csv' | 'bom-json' | 'bend-table';
 
 /** Supported export formats, checked before evaluating untyped caller input. */
 export const EXPORT_FORMATS: readonly ExportFormat[] = [
-  'stl', 'step', 'dxf', '3mf', 'glb', 'asset-pack', 'obj', 'ply', 'usd', 'svg-drawing', 'pdf-drawing',
+  'stl', 'step', 'brep', 'dxf', '3mf', 'glb', 'asset-pack', 'obj', 'ply', 'usd', 'svg-drawing', 'pdf-drawing',
   'urdf', 'srdf', 'sdf-gazebo', 'gcode', 'usd-isaac', 'bom-csv', 'bom-json', 'bend-table',
 ];
 
@@ -99,6 +99,7 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
 export type ExportOptions =
   | ({ format: 'stl'; verify?: boolean } & ExportMeshToleranceOptions)
   | { format: 'step'; unit?: 'mm' | 'cm' | 'in'; verify?: boolean }
+  | { format: 'brep' }
   | {
       format: 'dxf';
       layers?: DxfLayerSpec[];
@@ -191,6 +192,8 @@ export type ExportOptions =
       /** 'architectural' draws a floor plan instead of the part sheet. */
       style?: DrawingStyle;
       plan?: ArchitecturalPlanOptions;
+      /** When true, draw an ISO 5457 zone reference border frame and margin sheet stamp. */
+      zoneGrid?: boolean;
     })
   | PdfDrawingOptions
   | { format: 'urdf' }
@@ -237,6 +240,9 @@ export interface PdfDrawingOptions extends DrawingReviewOptions {
   /** Landscape sheet size; default `a3`. `'auto'` / `'auto-ansi'` pick the
    *  smallest ISO / ANSI sheet that holds the views at 1:1 or larger. */
   sheet?: DrawingSheetSize | 'auto' | 'auto-ansi';
+  /** When true, draw an ISO 5457 zone reference border frame (A..D × 1..N)
+   *  and margin sheet-size stamp. Default false (omitted). */
+  zoneGrid?: boolean;
   /** Enable a bounded larger-sheet repair after a crowded drawing export. */
   layoutRepair?: boolean;
   /** View arrangement and title-block symbol; default `'third'`. */
@@ -501,7 +507,7 @@ function refuseMeshPartsForBrepExport(
   diagnostics: CompilerDiagnostic[],
   featureCount: number,
 ): ExportResult | undefined {
-  if (isSceneBackend(lowered) && (format === 'step' || format === 'dxf' || format === 'pdf-drawing' || format === 'svg-drawing')) {
+  if (isSceneBackend(lowered) && (format === 'step' || format === 'brep' || format === 'dxf' || format === 'pdf-drawing' || format === 'svg-drawing')) {
     const meshParts = lowered.parts.filter(part => !(part.shape instanceof OcctBackend));
     if (meshParts.length > 0) {
       const code = 'export.scene.requires-brep';
