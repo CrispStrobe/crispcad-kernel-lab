@@ -23,7 +23,7 @@ const RULES: [RegExp, string][] = [
   [/^BUILD-PROVENANCE\.json$/, 'MIT'],
   [/^licenses\/(smlibwasm|emscripten)-LICENSE$/, 'MIT'],
   [/^licenses\/usd-brep-LICENSE$/, 'Apache-2.0'],
-  [/^dist\/(index|exact-kernel|smlib-kernel|polytope|validate)\.d\.ts$/, 'MIT'],
+  [/^dist\/(index|exact-kernel|smlib-kernel|polytope|validate|step-structure)\.d\.ts$/, 'MIT'],
   [/^dist\/(index|chunk-[A-Z0-9]+|_defeature_supervisor|_defeature_worker)\.js$/, 'MIT'],
   [/^dist\/smlibwasm\.wasm$/, 'Apache-2.0 AND MIT'],
   [/^dist\/bundle-inputs\.json$/, 'MIT'],

@@ -16,9 +16,10 @@
 // lazily in createSmlibKernel and never at module load.
 import {
   ExactKernelError,
-  type BoundingBox, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepImport, type StepImportBody, type TriangleMesh, type Vec3,
+  type BoundingBox, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type TriangleMesh, type Vec3,
 } from './exact-kernel.ts';
 import { readStepStructure } from './step-structure.ts';
+import { placedCopy, type CopySignature } from './rigid-fit.ts';
 import { call, createContext, outlineOf, partOf, polygonOf, sketchOf, solidOf, vec, type Ctx, type Part, type Smlib } from './smlib-context.ts';
 import { compatibleSections, originOrders, type LoftPairing, type P3 } from './compatible-sections.ts';
 import { exactBoundingBox } from './bbox.ts';
@@ -536,7 +537,7 @@ function importStepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: numbe
   }
   const bodies: StepImportBody[] = (found as Part[]).map(part => {
     const color = part.color as readonly number[] | null;
-    return { solid: solidOf(part), name: typeof part.name === 'string' && part.name ? part.name : null, color: color ? [Number(color[0]), Number(color[1]), Number(color[2])] : null, occurrence: null };
+    return { solid: solidOf(part), name: typeof part.name === 'string' && part.name ? part.name : null, color: color ? [Number(color[0]), Number(color[1]), Number(color[2])] : null, occurrence: null, instanceOf: null, placement: null };
   });
   // The product structure is read from the text separately (the reader does not return it) and
   // kept only when it matches the reader's bodies one for one, in count and names.
@@ -546,11 +547,121 @@ function importStepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: numbe
     if (read.bodies.length === bodies.length && read.names.every((name, i) => name === bodies[i].name)) {
       bodies.forEach((body, i) => { body.occurrence = read.bodies[i]; });
       structure = read.assembly ? 'assembly' : 'flat';
+      linkCopies(sm, found as Part[], read.solids, bodies, notes);
     } else notes.push(`The product structure was not kept: it lists ${read.bodies.length} bodies where the reader built ${bodies.length}, or names them differently; the bodies are imported without it.`);
   } catch (error) {
     notes.push(`The product structure was not kept: ${error instanceof Error ? error.message : String(error)}.`);
   }
   return { bodies, notes, structure };
+}
+
+/** A placement given to exportStep: finite, with a proper orthonormal rotation. */
+function checkPlacement(placement: StepPlacement, i: number): StepPlacement {
+  const bad = () => invalid(`The placement of STEP body ${i + 1} must be { rotation: 3 rows of 3 numbers, proper and orthonormal, translation: [x, y, z] }.`);
+  if (!placement || typeof placement !== 'object' || !Array.isArray(placement.rotation) || placement.rotation.length !== 3 || !Array.isArray(placement.translation) || placement.translation.length !== 3) bad();
+  const r = placement.rotation;
+  if (r.some(row => !Array.isArray(row) || row.length !== 3 || row.some(v => typeof v !== 'number' || !Number.isFinite(v))) || placement.translation.some(v => typeof v !== 'number' || !Number.isFinite(v))) bad();
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+    const d = r[0][a] * r[0][b] + r[1][a] * r[1][b] + r[2][a] * r[2][b];
+    if (Math.abs(d - (a === b ? 1 : 0)) > 1e-9) bad();
+  }
+  const det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+  if (det < 0) bad();
+  return placement;
+}
+
+/** A STEP real: always with a decimal point, exponent in capitals. */
+const stepReal = (v: number) => (Object.is(v, -0) ? 0 : v).toPrecision(17).replace('e', 'E');
+const stepString = (text: string) => `'${text.replace(/'/g, "''")}'`;
+
+/**
+ * exportStep with placements: smlibwasm's assembly writer (one PRODUCT per distinct solid, one
+ * occurrence per body), whose occurrences it places at the origin; each occurrence's placement
+ * (AXIS2_PLACEMENT_3D, one per occurrence) and name are then set here. The writer emits, per body
+ * in order, one ITEM_DEFINED_TRANSFORMATION and one NEXT_ASSEMBLY_USAGE_OCCURRENCE.
+ */
+function exportAssembly(sm: Smlib, bodies: { part: Part; name?: string; color?: readonly [number, number, number]; placement?: StepPlacement; solid: ExactSolid }[], product: string | undefined): string {
+  const text = call('toStep', () => sm.scope(() => {
+    const items = new Map<ExactSolid, unknown>();
+    const list = bodies.map(({ part, name, color, solid }) => {
+      let item = items.get(solid);
+      if (!item) {
+        let shape = name === undefined ? part : part.named(name);
+        if (color !== undefined) shape = shape.colored([color[0], color[1], color[2]]);
+        items.set(solid, item = shape);
+      }
+      return item;
+    });
+    return sm.toStep(list as Part[], { name: product ?? 'assembly', assembly: true });
+  }));
+  const lines = text.split('\n');
+  const entity = /^#(\d+)=(.*);$/;
+  const byId = new Map<number, number>();
+  let maxId = 0;
+  lines.forEach((line, n) => {
+    const m = entity.exec(line);
+    if (m) { byId.set(Number(m[1]), n); maxId = Math.max(maxId, Number(m[1])); }
+  });
+  // The last ENDSEC closes the DATA section (the first closes the header).
+  const endData = lines.lastIndexOf('ENDSEC;');
+  const transforms: number[] = [], usages: number[] = [];
+  lines.forEach((line, n) => {
+    if (/^#\d+=ITEM_DEFINED_TRANSFORMATION\(/.test(line)) transforms.push(n);
+    else if (/^#\d+=NEXT_ASSEMBLY_USAGE_OCCURRENCE\(/.test(line)) usages.push(n);
+  });
+  if (transforms.length !== bodies.length || usages.length !== bodies.length || endData < 0) {
+    throw new ExactKernelError('kernel-failure', `exportStep: the assembly writer wrote ${transforms.length} placements for ${bodies.length} bodies.`);
+  }
+  const added: string[] = [];
+  const add = (body: string) => { added.push(`#${++maxId}=${body};`); return maxId; };
+  bodies.forEach((body, i) => {
+    const placement = body.placement;
+    if (placement) {
+      const place = /,#(\d+)\);$/.exec(lines[transforms[i]]);
+      const at = place ? byId.get(Number(place[1])) : undefined;
+      if (at === undefined || !/^#\d+=AXIS2_PLACEMENT_3D\(/.test(lines[at])) throw new ExactKernelError('kernel-failure', 'exportStep: unexpected assembly placement.');
+      const r = placement.rotation, t = placement.translation;
+      const point = add(`CARTESIAN_POINT('',(${t.map(stepReal).join(',')}))`);
+      const z = add(`DIRECTION('',(${[r[0][2], r[1][2], r[2][2]].map(stepReal).join(',')}))`);
+      const x = add(`DIRECTION('',(${[r[0][0], r[1][0], r[2][0]].map(stepReal).join(',')}))`);
+      lines[at] = lines[at].replace(/=AXIS2_PLACEMENT_3D\(.*\);$/, `=AXIS2_PLACEMENT_3D('',#${point},#${z},#${x});`);
+    }
+    if (body.name !== undefined) {
+      lines[usages[i]] = lines[usages[i]].replace(/^(#\d+=NEXT_ASSEMBLY_USAGE_OCCURRENCE\('[^']*',)'(?:[^']|'')*'/, (_, head: string) => head + stepString(body.name!));
+    }
+  });
+  lines.splice(endData, 0, ...added);
+  return lines.join('\n');
+}
+
+/** Marks the bodies that are placed copies of an earlier body of the same STEP solid. */
+function linkCopies(sm: Smlib, parts: Part[], solids: number[], bodies: StepImportBody[], notes: string[]) {
+  const first = new Map<number, number>(), signatures = new Map<number, CopySignature>();
+  const repeated = new Set(solids.filter((id, i) => solids.indexOf(id) !== i));
+  const signature = (i: number) => {
+    let found = signatures.get(i);
+    if (!found) {
+      found = call('massProperties', () => sm.scope(() => {
+        const part = parts[i], p = part.massProperties(1), I = p.inertia;
+        return {
+          vertices: [...part.vertices()].map(v => { const q = v.point; return [q.x, q.y, q.z] as Vec3; }),
+          edges: part.edges().length, faces: part.faces().length, volume: p.volume, centroid: [p.center.x, p.center.y, p.center.z] as Vec3,
+          inertia: [0, 1, 2].map(r => [0, 1, 2].map(c => (I[r][c] + I[c][r]) / 2)),
+        };
+      }));
+      signatures.set(i, found);
+    }
+    return found;
+  };
+  let refused = 0;
+  solids.forEach((solid, i) => {
+    if (!repeated.has(solid)) return;
+    const original = first.get(solid);
+    if (original === undefined) { first.set(solid, i); return; }
+    const placement = placedCopy(signature(original), signature(i));
+    if (placement) { bodies[i].instanceOf = original; bodies[i].placement = placement; } else refused++;
+  });
+  if (refused) notes.push(`${refused} occurrences of repeated parts are not placed copies of their first occurrence on the geometry (mirrored, or read differently); they are imported as bodies of their own.`);
 }
 
 const MAX_STEP_NAME = 1000;
@@ -574,8 +685,10 @@ function exportStep(sm: Smlib, input: ExactSolid | readonly StepExportBody[], op
     const part = partOf(body.solid), name = stepName(body.name, `The name of STEP body ${i + 1}`), color = body.color;
     if (color !== undefined && (!Array.isArray(color) || color.length !== 3 || color.some(c => typeof c !== 'number' || !(c >= 0 && c <= 1))))
       invalid(`The colour of STEP body ${i + 1} must be [r, g, b] with each from 0 to 1.`);
-    return { part, name, color: color as readonly [number, number, number] | undefined };
+    const placement = body.placement === undefined ? undefined : checkPlacement(body.placement, i);
+    return { part, name, color: color as readonly [number, number, number] | undefined, placement, solid: body.solid };
   });
+  if (prepared.some(body => body.placement !== undefined)) return exportAssembly(sm, prepared, product);
   return call('toStep', () => sm.scope(() => {
     // `named` and `colored` return new shapes that share the B-rep; the scope frees them.
     const items = prepared.map(({ part, name, color }) => {

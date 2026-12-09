@@ -77,7 +77,7 @@ about world Z.
 | Topology (0.1.9) | `topology(solid)`: faces (name, surface kind, area, a point and its outward normal, radius and axis of round faces) and edges (curve kind, the faces each bounds, length, sample points from start to end, circle radius/centre/axis); `nameFaces(solid, names)`: names faces, and SMLib keeps a name on the face and its pieces through Booleans, transforms, fillets, chamfers and shells (new faces such as a fillet's round have none). A host that keeps references to edges stores face names and resolves them to `edgeIndices` on the solid it fillets. |
 | Features | `fillet`, `chamfer` (all edges, one planar face's edges, or chosen edges by index: `{ edgeIndices }`, since 0.1.8), `shell` (one or more open faces); faces by outward normal, `outermost` to pick among parallel faces |
 | Measures | `volume`, `area`, `bbox` (exact, see below), `massProperties` (centroid, inertia, principal moments/axes), `isValid`, `solidCount`, `components` |
-| Exchange | `tessellate` (positions, vertex normals, indices), `exportStl` (binary), `exportStep` (one solid, or since 0.1.10 a list of `{ solid, name, color }` bodies, each written under its own name and colour in one product named by `{ product }`), `importStep` (exact, lenient, bodies joined), `importStepBodies` (exact, strict, one solid per body, since 0.1.11 with each body's place in the product structure; below) |
+| Exchange | `tessellate` (positions, vertex normals, indices), `exportStl` (binary), `exportStep` (one solid, or since 0.1.10 a list of `{ solid, name, color }` bodies, each written under its own name and colour in one product named by `{ product }`), `importStep` (exact, lenient, bodies joined), `importStepBodies` (exact, strict, one solid per body, since 0.1.11 with each body's place in the product structure, since 0.1.12 with placed copies of repeated parts; below); since 0.1.12 `exportStep` bodies with a `placement` are written as an assembly |
 | Runtime | `memory`, `scope`, `name`, `version`, `licence` (`MIT AND Apache-2.0`); on the SMLib kernel (`SmlibKernel`) also `setGuardSeconds`, `guardSeconds`, `maxMemoryBytes` |
 
 Also exported: `convexHull` (exact hull as planar faces, up to `MAX_HULL_POINTS` = 1024 distinct
@@ -143,6 +143,7 @@ Nothing falls back to a mesh.
 | `tests/limits-minified.test.ts` | The same ceiling on every `dist/*.js` minified by esbuild (the loader's function names gone), as an app's production build bundles it. |
 | `tests/loft-pairing.test.ts` | `'authored'` keeps vertex i → i (the beacon lamp's ruled volume, the 0.1.4 smooth surfaces); `'closest'` re-starts straight and curved sections (an arch with an arc, drawn from another vertex or clockwise, equals the arch drawn from the closest vertex; circles and rounded rectangles stay as drawn; a rectangle pairs as a polygon) and refuses curved sections with different edge counts, holes and splines run backward. |
 | `tests/step-export.test.ts` | `exportStep` with named bodies: names (non-ASCII and quotes included) and colours on each solid, read back by `importStepBodies` in order with their volumes; the single-solid form writes `part` as before; nothing left behind; bad names, colours and lists are `invalid-input`. |
+| `tests/step-instances.test.ts` | Repeated parts: the OpenCASCADE panel's standoffs and screws as placed copies of their first occurrence; an exported assembly (three placements of one bolt, turned and moved) read back with the same products, occurrence names, placements and colour; a mirror image never taken for a copy; improper placements refused. |
 | `tests/step-structure.test.ts` | The product structure of `importStepBodies`: an OpenCASCADE assembly with repeated parts, each instance under its own occurrence name at the placement the reader used; one product per body in files without assemblies and in the kernel's own STEP; nested occurrences and STEP string escapes from text (`readStepStructure`), and text that is not STEP refused. |
 | `tests/step-import.test.ts` | `importStepBodies`: round trips of filleted, shelled, drilled, revolved and rotated solids (volume, area at 1e-9, box at 1e-6 mm, twice through the kernel's own STEP); several bodies kept apart in file order; bytes; an inch file in millimetres; OpenCASCADE 7.6 seed parts and an AP242 file with names and colours; refusal of non-STEP, malformed and truncated text, a file without a solid, an unknown surface entity in one of two bodies, a sheet, a solid with a missing face and `maxBodies`, with no kernel objects left behind. |
 | `tests/licence.test.ts` | `npm pack`s the package, unpacks the tarball and fails on any file without a known MIT or Apache-2.0 licence, on copyleft or font licence texts, on any of the upstream font's data, on runtime dependencies, and on any reference to OpenCASCADE or its JavaScript bindings outside smlibwasm's `.brep` file-format strings. |
@@ -151,6 +152,21 @@ Results with `@classcad/smlibwasm` 0.6.2 (Apple M1, Node 26.4): 27/27 parts, wor
 volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
+
+- **0.1.12**: repeated parts. `importStepBodies` gives each body `instanceOf` and `placement`: a
+  body that is a placed copy of an earlier one (the same STEP solid in another occurrence) names
+  that body's index, and `placement` (`{ rotation, translation }`, rotation row-major and proper)
+  carries it onto this one. The reader builds a repeated solid once and moves copies of it, so the
+  copies share the original's vertex order; the placement is fitted to the vertices and centroid
+  (Horn's quaternion method, `src/rigid-fit.ts`) and kept only when every vertex and the centroid
+  land within 1e-6 of the part's size, the volumes agree and the inertia tensor turns with it.
+  Otherwise the body stays its own and a note says how many did. `exportStep` bodies take an
+  optional `placement`; with one, the file is written as an assembly (smlibwasm's assembly
+  writer, one product per distinct `solid` object, then each occurrence's placement and name set
+  on it), which `importStepBodies` reads back with the same parts and placements. Ships the
+  missing `step-structure.d.ts`. Fusion files: Feather RP2040 58 bodies in 24 parts, Metro Mini
+  55 in 42, MPM3610 23 in 20, SO-100 arm 19 in 15; no refusals, no measurable time added.
+  `tests/step-instances.test.ts`.
 
 - **0.1.11**: `importStepBodies` reports the file's product structure. Each body has `occurrence`,
   the chain from the top product down to the product that holds the solid, each level with its

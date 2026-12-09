@@ -111,6 +111,18 @@ export interface StepExportBody {
   name?: string;
   /** The body's colour, [r, g, b] from 0 to 1 (STYLED_ITEM on the solid). Default: none. */
   color?: readonly [number, number, number];
+  /** Since 0.1.12: write the file as an assembly, and place this body's solid there. Bodies that
+   * pass the same `solid` object become one part (one PRODUCT, written once) with one occurrence
+   * (NEXT_ASSEMBLY_USAGE_OCCURRENCE named after the body) per body; `placement` moves the solid
+   * from where it is to where this occurrence sits. When any body has a placement the whole file
+   * is an assembly, and bodies without one sit where their solid is. */
+  placement?: StepPlacement;
+}
+/** A rigid placement (since 0.1.12): a point p goes to rotation · p + translation, the rotation a
+ * proper orthonormal matrix, row-major. */
+export interface StepPlacement {
+  rotation: readonly [Vec3, Vec3, Vec3];
+  translation: Vec3;
 }
 export interface StepExportOptions {
   /** The file's product name (PRODUCT): default `part`, or the body's name for one named body. */
@@ -135,6 +147,15 @@ export interface StepImportBody {
    * structure could not be read (see `StepImport.structure`). A file without assemblies gives
    * every body one level, its product. */
   occurrence: StepOccurrence[] | null;
+  /** Since 0.1.12: the index of the earlier body of which this one is a placed copy (the same
+   * solid of the file in another occurrence), or null. `placement` carries that body onto this
+   * one. Set only when the copy is confirmed on the geometry: the same numbers of faces, edges and
+   * vertices, every vertex within 1e-6 (relative to the part's size) of the placed original's,
+   * the same volume, and the centroid and inertia tensor carried along by the placement. A mirror
+   * image is never a copy, nor a body whose vertices and centroid do not fix a placement (a sphere,
+   * or all on one line). Always refers to the first body of its part. */
+  instanceOf: number | null;
+  placement: StepPlacement | null;
 }
 export interface StepImport {
   bodies: StepImportBody[];
