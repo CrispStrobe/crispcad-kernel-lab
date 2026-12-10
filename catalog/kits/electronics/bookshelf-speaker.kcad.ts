@@ -13,7 +13,7 @@ meta({
   category: 'prop',
   origin: 'base',
   compat: ['indoor', 'living-room', 'bedroom', 'office', 'desk', 'study'],
-  triangleBudget: 280,
+  triangleBudget: 400,
 });
 
 const size = param('size', 'medium', { choices: ['small', 'medium', 'large'], label: 'Size' });
@@ -45,7 +45,13 @@ const disc = (r: number, n: number, d: number, x: number, y: number, z: number) 
 
 const sp = assembly('bookshelf-speaker');
 const z0 = 10;
-sp.part('cabinet', blk(-W / 2, fy + 8, z0, W / 2, D / 2, z0 + H).color(cabinet));
+// The bass port is bored through the baffle and into the cabinet.
+const portX = W * 0.27;
+const portZ = z0 + H * 0.1;
+const portTool = ngon(14 * s, 8).extrude(45).rotateX(-90).translate(portX, fy - 10, portZ);
+let shell = blk(-W / 2, fy + 8, z0, W / 2, D / 2, z0 + H);
+if (grille.value !== 'on') shell = shell.subtract(portTool);
+sp.part('cabinet', shell.color(cabinet));
 for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
   sp.part(`foot-${sx}-${sy}`, blk(sx * (W / 2 - 22) - 10, sy * (D / 2 - 26) - 10, 0, sx * (W / 2 - 22) + 10, sy * (D / 2 - 26) + 10, z0 + 1).color(baffle));
 }
@@ -54,7 +60,7 @@ if (grille.value === 'on') {
   sp.part('grille', blk(-W / 2 + 12, fy - 5, z0 + 12, W / 2 - 12, fy, z0 + H - 12).color(cloth));
   sp.part('badge', blk(-W * 0.12, fy - 7, z0 + 22, W * 0.12, fy - 4, z0 + 30).color(trim));
 } else {
-  sp.part('baffle', blk(-W / 2 + 6, fy, z0 + 6, W / 2 - 6, fy + 9, z0 + H - 6).color(baffle));
+  sp.part('baffle', blk(-W / 2 + 6, fy, z0 + 6, W / 2 - 6, fy + 9, z0 + H - 6).subtract(portTool).color(baffle));
   const R = W * 0.37;
   const wz = z0 + H * 0.38;
   sp.part('woofer-ring', disc(R, 10, 5, 0, fy + 1, wz).color(trim));
@@ -63,7 +69,8 @@ if (grille.value === 'on') {
   const tz = z0 + H * 0.8;
   sp.part('tweeter-ring', disc(26 * s, 8, 5, 0, fy + 1, tz).color(trim));
   sp.part('tweeter-dome', ngon(16 * s, 8).loft(ngon(6 * s, 8), { spacing: 9 * s, ruled: true }).rotateX(90).translate(0, fy - 3, tz).color(cone));
-  sp.part('port', disc(14 * s, 8, 2, W * 0.27, fy - 0.5, z0 + H * 0.1).color(cone));
+  // Dark port floor recessed inside the bore.
+  sp.part('port', disc(14 * s, 8, 2, portX, fy + 34, portZ).color(cone));
 }
 
 return sp.model();

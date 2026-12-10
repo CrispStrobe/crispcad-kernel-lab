@@ -32,6 +32,10 @@ const L = 330 * s; // overall handle length
 const T = 30 * s; // head thickness (Z)
 const zc = T / 2;
 const hx = L / 2 - 18 * s; // head centre line along X
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('claw-hammer');
 
 // Handle: tapered outline seen from above, flared at the butt, thinner than the head.
@@ -50,8 +54,8 @@ a.part('grip', extrudePolygon(gp, ht + 6).translate(0, 0, zc - ht / 2 - 3).color
 // Head: block around the eye, an octagonal neck and face toward -Y, claw toward +Y.
 const w = 30 * s;
 let h = box(w, 46 * s, T, true).translate(hx, -2 * s, zc)
-  .union(cylinder(48 * s, 13 * s, 8).rotateX(90).translate(hx, -20 * s, zc))
-  .union(cylinder(12 * s, 15 * s, 8).rotateX(90).translate(hx, -62 * s, zc));
+  .union(prism(13 * s, 8, 48 * s).rotateX(90).translate(hx, -20 * s, zc))
+  .union(prism(15 * s, 8, 12 * s).rotateX(90).translate(hx, -62 * s, zc));
 const cp: [number, number][] = claw.value === 'rip'
   ? [[hx - w / 2, 15 * s], [hx + w / 2, 15 * s], [hx + 9 * s, 92 * s], [hx - 3 * s, 98 * s], [hx - 11 * s, 90 * s]]
   : [[hx - w / 2, 15 * s], [hx + w / 2, 15 * s], [hx + 10 * s, 50 * s], [hx - 10 * s, 78 * s], [hx - 40 * s, 92 * s],

@@ -43,6 +43,10 @@ const band = (p0: [number, number], p1: [number, number], w0: number, w1: number
 };
 const X = (pts: [number, number][]) => pts.map(([x, y]) => [x + xs, y] as [number, number]);
 
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const p = assembly('pliers');
 // Jaws and pivot boss, with the jaw parting line cut from the nose back.
 const jaw: [number, number][] = needle
@@ -58,6 +62,6 @@ p.part('steel', st.color(steel));
 for (const sy of [-1, 1]) {
   p.part(sy < 0 ? 'grip-right' : 'grip-left', extrudePolygon(band([-48, sy * 12], [-178, sy * 39], 20, 18), T).color(grip));
 }
-p.part('rivet', cylinder(T + 1, 8, 8).translate(xs, 0, 0).color(rivet));
+p.part('rivet', prism(8, 8, T + 1).translate(xs, 0, 0).color(rivet));
 
 return p.model();

@@ -13,7 +13,7 @@ meta({
   category: 'prop',
   origin: 'base',
   compat: ['indoor', 'office', 'desk', 'bedroom', 'study'],
-  triangleBudget: 220,
+  triangleBudget: 340,
 });
 
 const style = param('style', 'office', { choices: ['office', 'gamer'], label: 'Style' });
@@ -48,10 +48,18 @@ t.part('case', blk(-W / 2, fy + 10, z0, W / 2, D / 2, z0 + H).color(caseC));
 for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
   t.part(`foot-${sx}-${sy}`, blk(sx * (W / 2 - 30) - 16, sy * (D / 2 - 40) - 22, 0, sx * (W / 2 - 30) + 16, sy * (D / 2 - 40) + 22, z0 + 1).color(dark));
 }
-t.part('front', blk(-W / 2 - 2, fy, z0 - 2, W / 2 + 2, fy + 12, z0 + H + 2).color(front));
+let frontPanel = blk(-W / 2 - 2, fy, z0 - 2, W / 2 + 2, fy + 12, z0 + H + 2);
+// The office intake slots are recessed into the front panel.
+if (style.value === 'office') {
+  for (let v = 0; v < 5; v++) {
+    const z = z0 + 30 + v * (H * 0.09);
+    frontPanel = frontPanel.subtract(blk(-W / 2 + 30, fy - 1, z, W / 2 - 30, fy + 5, z + H * 0.035));
+  }
+}
+t.part('front', frontPanel.color(front));
 const fz = fy - 3; // just proud of the front panel
 if (style.value === 'office') {
-  // Two 5.25" bays, a slim slot, vent slots below and a round power button.
+  // Two 5.25" bays, a slim slot, dark floors in the recessed vent slots and a power button.
   for (let b = 0; b < 2; b++) {
     const z = z0 + H - 50 - b * 50;
     t.part(`bay-${b}`, blk(-W / 2 + 22, fz, z - 40, W / 2 - 22, fy + 1, z).color(caseC));
@@ -59,7 +67,7 @@ if (style.value === 'office') {
   t.part('slot', blk(-W / 2 + 40, fz - 1, z0 + H - 52, W / 2 - 40, fz + 1, z0 + H - 47).color(dark));
   for (let v = 0; v < 5; v++) {
     const z = z0 + 30 + v * (H * 0.09);
-    t.part(`vent-${v}`, blk(-W / 2 + 30, fz, z, W / 2 - 30, fy + 1, z + H * 0.035).color(dark));
+    t.part(`vent-${v}`, blk(-W / 2 + 30, fy + 4.7, z, W / 2 - 30, fy + 5, z + H * 0.035).color(dark));
   }
   t.part('power', ngon(13, 8).extrude(6).rotateX(90).translate(0, fy + 1, z0 + H - 160).color(accent));
   t.part('led', blk(28, fz, z0 + H - 164, 40, fy + 1, z0 + H - 156).color(accent));

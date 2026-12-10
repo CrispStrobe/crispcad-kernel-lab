@@ -34,6 +34,10 @@ const xt = xh + BL; // toe
 const T = 24; // handle thickness
 const zc = T / 2;
 
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const sw = assembly('hand-saw');
 // Blade: bottom edge is a row of teeth pointing -Y, back edge tapers to the toe.
 const dx = (xt - xh) / n;
@@ -54,7 +58,7 @@ sw.part('handle', extrudePolygon(H([[30, -12], [-60, -28], [-120, -24], [-150, 1
   .color(handle));
 // Brass screws through the handle cheek.
 for (const [i, [x, y]] of [[0, 15], [-2, 60], [-20, 140]].entries()) {
-  sw.part(`screw-${i + 1}`, cylinder(T + 2, 7, 6).translate(hx + x, y, 0).color(screws));
+  sw.part(`screw-${i + 1}`, prism(7, 6, T + 2).translate(hx + x, y, 0).color(screws));
 }
 
 return sw.model();

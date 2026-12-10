@@ -13,7 +13,7 @@ meta({
   category: 'prop',
   origin: 'base',
   compat: ['indoor', 'living-room', 'bedroom', 'retro'],
-  triangleBudget: 260,
+  triangleBudget: 460,
 });
 
 const size = param('sizeIn', '21', { choices: ['14', '21', '28'], label: 'Screen (in)' });
@@ -51,7 +51,17 @@ const ngon = (r: number, n: number) => {
 const tv = assembly('crt-television');
 const fy = -(Df + Dt) / 2;
 const zc = z0 + H / 2;
-tv.part('cabinet', blk(-W / 2, fy, z0, W / 2, fy + Df, z0 + H).color(cabinet));
+const ccx = W / 2 - cw / 2 - 8;
+let shell = blk(-W / 2, fy, z0, W / 2, fy + Df, z0 + H);
+let panel = blk(ccx - cw / 2 + 6, fy - 4, z0 + 24, ccx + cw / 2 - 6, fy + 1, z0 + H - 24);
+// Cut the speaker slots through the control panel and into the cabinet face.
+for (let s = 0; s < 4; s++) {
+  const z = z0 + 44 + s * 16;
+  const tool = blk(ccx - cw * 0.3, fy - 5, z, ccx + cw * 0.3, fy + 8, z + 7);
+  shell = shell.subtract(tool);
+  panel = panel.subtract(tool);
+}
+tv.part('cabinet', shell.color(cabinet));
 // Tapered back: a ruled loft from the cabinet outline to a smaller, lower rear plate.
 tv.part('tube', rect(W / 2 - 10, H / 2 - 10).loft(rect(W * 0.3, H * 0.28), { spacing: Dt, ruled: true })
   .rotateX(-90).translate(0, fy + Df - 1, zc).color(cabinet));
@@ -64,16 +74,16 @@ const scz = z0 + 40 + sh / 2;
 tv.part('bezel', blk(scx - sw / 2 - 18, fy - 6, scz - sh / 2 - 18, scx + sw / 2 + 18, fy + 1, scz + sh / 2 + 18).color(bezel));
 tv.part('screen', rect(sw / 2, sh / 2).loft(rect(sw / 2 - 18, sh / 2 - 14), { spacing: 14, ruled: true })
   .rotateX(90).translate(scx, fy - 5, scz).color(screen));
-// Control column: two dials over speaker slots.
-const ccx = W / 2 - cw / 2 - 8;
-tv.part('panel', blk(ccx - cw / 2 + 6, fy - 4, z0 + 24, ccx + cw / 2 - 6, fy + 1, z0 + H - 24).color(bezel));
+// Control column: two dials over the speaker slots.
+tv.part('panel', panel.color(bezel));
 for (let d = 0; d < 2; d++) {
   const r = cw * 0.26;
   tv.part(`dial-${d}`, ngon(r, 8).extrude(18).rotateX(90).translate(ccx, fy - 3, z0 + H - 40 - r - d * (r * 2 + 22)).color(dials));
 }
 for (let s = 0; s < 4; s++) {
   const z = z0 + 44 + s * 16;
-  tv.part(`slot-${s}`, blk(ccx - cw * 0.3, fy - 6, z, ccx + cw * 0.3, fy - 2, z + 7).color(dials));
+  // Dark floor at the bottom of each slot, inside the cabinet face.
+  tv.part(`slot-${s}`, blk(ccx - cw * 0.3, fy + 7.7, z, ccx + cw * 0.3, fy + 8, z + 7).color(dials));
 }
 if (antenna.value === 'rabbit-ears') {
   const tz = z0 + H;

@@ -30,6 +30,10 @@ const cableRadius = Number(cableDiameter.value) / 2;
 // The selected nominal cable diameter stays fixed while the housing size
 // changes; only the clearance around it scales with the overall size choice.
 const boreRadius = cableRadius + 1.5 * s;
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('cable-gland');
 const bore = (height: number) => cylinder(height, boreRadius, 16).translate(0, 0, -s);
 
@@ -44,7 +48,7 @@ for (const z of [6, 10, 14, 18]) {
 a.part('molded-barrel', body.color(polymer));
 a.part('mounting-flange', cylinder(4 * s, 20 * s, 16)
   .subtract(bore(6 * s)).color(polymer));
-a.part('stainless-compression-cap', cylinder(7 * s, 15.5 * s, 6)
+a.part('stainless-compression-cap', prism(15.5 * s, 6, 7 * s)
   .subtract(bore(9 * s)).translate(0, 0, 22 * s).color(stainless));
 a.part('rubber-cable-seal', cylinder(5 * s, 10.8 * s, 16)
   .subtract(cylinder(7 * s, cableRadius, 16).translate(0, 0, -s))

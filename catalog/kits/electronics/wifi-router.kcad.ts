@@ -13,7 +13,7 @@ meta({
   category: 'prop',
   origin: 'base',
   compat: ['indoor', 'office', 'desk', 'living-room', 'bedroom'],
-  triangleBudget: 290,
+  triangleBudget: 500,
 });
 
 const antennas = param('antennas', '3', { choices: ['2', '3', '4'], label: 'Antennas' });
@@ -38,8 +38,18 @@ const rect = (hx: number, hy: number) => path().moveTo(-hx, -hy).lineTo(hx, -hy)
 const r = assembly('wifi-router');
 const z0 = 8;
 const fy = -D / 2;
-r.part('body', extrudePolygon([[-D / 2, z0], [D / 2, z0], [D / 2, z0 + H], [-D / 2 + 30, z0 + H], [-D / 2, z0 + H - 18]], W)
-  .rotateX(90).rotateZ(90).translate(-W / 2, 0, 0).color(body));
+let shell = extrudePolygon([[-D / 2, z0], [D / 2, z0], [D / 2, z0 + H], [-D / 2 + 30, z0 + H], [-D / 2, z0 + H - 18]], W)
+  .rotateX(90).rotateZ(90).translate(-W / 2, 0, 0);
+// Recess the four top vents into the shell; the dark floors sit below its surface.
+for (let v = 0; v < 4; v++) {
+  const y = fy + 50 + v * 18;
+  shell = shell.subtract(blk(-W * 0.35, y, z0 + H - 2, W * 0.35, y + 8, z0 + H + 1));
+}
+// Three rear network sockets have openings and inset dark floors.
+const ports = n === 2 ? [-50, 0, 50] : n === 3 ? [-60, -25, 45] : [-72, 0, 72];
+for (const x of ports) shell = shell.subtract(blk(x - 8, D / 2 - 5, z0 + 7, x + 8, D / 2 + 1, z0 + 20));
+r.part('body', shell.color(body));
+ports.forEach((x, i) => r.part(`network-port-${i}`, blk(x - 8, D / 2 - 5, z0 + 7, x + 8, D / 2 - 4.7, z0 + 20).color(vent)));
 for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
   r.part(`foot-${sx}-${sy}`, blk(sx * (W / 2 - 22) - 9, sy * (D / 2 - 22) - 9, 0, sx * (W / 2 - 22) + 9, sy * (D / 2 - 22) + 9, z0 + 1).color(vent));
 }
@@ -50,10 +60,10 @@ for (let k = 0; k < nl; k++) {
   const x = -W * 0.32 + (k * W * 0.64) / (nl - 1);
   r.part(`light-${k}`, box(14, 9, 3, true).rotateX(-ch).translate(x, fy + 15, z0 + H - 9).color(light));
 }
-// Top vent slots.
+// Dark floors of the recessed top vents.
 for (let v = 0; v < 4; v++) {
   const y = -D / 2 + 50 + v * 18;
-  r.part(`vent-${v}`, blk(-W * 0.35, y, z0 + H - 1, W * 0.35, y + 8, z0 + H + 1.5).color(vent));
+  r.part(`vent-${v}`, blk(-W * 0.35, y, z0 + H - 2, W * 0.35, y + 8, z0 + H - 1.7).color(vent));
 }
 // Antennas: a hinge block on the back and a tapered blade, outer ones splayed.
 for (let a = 0; a < n; a++) {

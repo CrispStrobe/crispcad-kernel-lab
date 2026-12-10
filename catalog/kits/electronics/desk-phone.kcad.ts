@@ -13,7 +13,7 @@ meta({
   category: 'prop',
   origin: 'base',
   compat: ['indoor', 'office', 'desk', 'retro', 'hotel', 'reception'],
-  triangleBudget: 300,
+  triangleBudget: 900,
 });
 
 const style = param('style', 'office', { choices: ['office', 'rotary'], label: 'Style' });
@@ -84,12 +84,16 @@ if (style.value === 'office') {
   const dy = -D / 2 + 5 + 65 * 0.5;
   const dz = 20 + 85 * 0.5;
   const onFace = (s: Shape) => s.rotateX(90 - fd).translate(0, dy, dz);
-  ph.part('dial', onFace(ngon(62, 12).extrude(10).translate(0, 0, -3)).color(keys));
-  ph.part('dial-centre', onFace(ngon(22, 8).extrude(14).translate(0, 0, -3)).color(display));
-  for (let k = 0; k < 10; k++) {
+  // Finger holes pass through the dial, with a dark backing below.
+  const fingerHole = (k: number, depth: number) => {
     const a = ((-60 - k * 28) * Math.PI) / 180;
-    ph.part(`hole-${k}`, onFace(blk(-5, -5, 6, 5, 5, 10).translate(42 * Math.cos(a), 42 * Math.sin(a), 0)).color(body));
-  }
+    return ngon(5, 8).extrude(depth).translate(42 * Math.cos(a), 42 * Math.sin(a), -4);
+  };
+  let dial = ngon(62, 12).extrude(10).translate(0, 0, -3);
+  for (let k = 0; k < 10; k++) dial = dial.subtract(fingerHole(k, 12));
+  ph.part('dial', onFace(dial).color(keys));
+  ph.part('dial-centre', onFace(ngon(22, 8).extrude(14).translate(0, 0, -3)).color(display));
+  for (let k = 0; k < 10; k++) ph.part(`hole-${k}`, onFace(fingerHole(k, 1)).color(body));
   // Handset across the top on two cradle prongs.
   for (const sx of [-1, 1]) ph.part(`prong-${sx}`, blk(sx * 55 - 12, 0, 100, sx * 55 + 12, 40, 128).color(body));
   ph.part('handset', blk(-95, 4, 126, 95, 36, 146)
