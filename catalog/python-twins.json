@@ -1,0 +1,376 @@
+{
+  "schemaVersion": 1,
+  "upstreamCommit": "7c53fcde29f116e93ab542461d0da7845c328396",
+  "twins": {
+    "electronics/bookshelf-speaker": {
+      "source": "catalog/kits/electronics/bookshelf-speaker.kcad.ts",
+      "twin": "catalog/kits/electronics/bookshelf-speaker.py",
+      "twinSha256": "3a80bf0226df08b8c403083aa3d3c2ff9938f9622bd70965b682daf212563f17"
+    },
+    "electronics/boombox": {
+      "source": "catalog/kits/electronics/boombox.kcad.ts",
+      "twin": "catalog/kits/electronics/boombox.py",
+      "twinSha256": "0cea5c55141e14b8e41116403d885f5079b8bb20c67a461f5a0b2e67d5d7eab2"
+    },
+    "electronics/computer-monitor": {
+      "source": "catalog/kits/electronics/computer-monitor.kcad.ts",
+      "twin": "catalog/kits/electronics/computer-monitor.py",
+      "twinSha256": "88a635ce0437222831e11905aa1fad8d2e9e7979760e5c5695e0df61d5137ff1"
+    },
+    "electronics/crt-television": {
+      "source": "catalog/kits/electronics/crt-television.kcad.ts",
+      "twin": "catalog/kits/electronics/crt-television.py",
+      "twinSha256": "d24a82a3f6203c1ff847aa613b0a095428043d08bb2706d89f0afb0b40bc7ba0"
+    },
+    "electronics/desk-phone": {
+      "source": "catalog/kits/electronics/desk-phone.kcad.ts",
+      "twin": "catalog/kits/electronics/desk-phone.py",
+      "twinSha256": "ef1dd8ef8dc77c555c71609cdc3338ab12cba8806d0e3276987e9b8c006c7cd7"
+    },
+    "electronics/desktop-tower": {
+      "source": "catalog/kits/electronics/desktop-tower.kcad.ts",
+      "twin": "catalog/kits/electronics/desktop-tower.py",
+      "twinSha256": "daec0d5663058cdf3caa9b2ba7debe60873acfba95d2caf20c6ec71bfccebaef"
+    },
+    "electronics/game-console": {
+      "source": "catalog/kits/electronics/game-console.kcad.ts",
+      "twin": "catalog/kits/electronics/game-console.py",
+      "twinSha256": "5f65d2673c32046406a523c71de9c115225c5e8fffd9057af3f5b5c47ffdbb78"
+    },
+    "electronics/keyboard": {
+      "source": "catalog/kits/electronics/keyboard.kcad.ts",
+      "twin": "catalog/kits/electronics/keyboard.py",
+      "twinSha256": "0cfe8cf81d082814c952d4130331053335c28ec0db78eaa87d6ab347d264fe8b"
+    },
+    "electronics/laptop": {
+      "source": "catalog/kits/electronics/laptop.kcad.ts",
+      "twin": "catalog/kits/electronics/laptop.py",
+      "twinSha256": "eed0ee4e83d434d168f564d2a8fb724d7804a5ef999700871600a4f035b31ffd"
+    },
+    "electronics/retro-radio": {
+      "source": "catalog/kits/electronics/retro-radio.kcad.ts",
+      "twin": "catalog/kits/electronics/retro-radio.py",
+      "twinSha256": "c9fb3c9c99a97920aae0c4d52d13ac413c1b7d62e234cb0323416d2010a8be77"
+    },
+    "electronics/smartphone": {
+      "source": "catalog/kits/electronics/smartphone.kcad.ts",
+      "twin": "catalog/kits/electronics/smartphone.py",
+      "twinSha256": "002828b820aa90915ab7341c6c2bda81f1f3214f96c6846362bd834d2b6fbee0"
+    },
+    "electronics/wifi-router": {
+      "source": "catalog/kits/electronics/wifi-router.kcad.ts",
+      "twin": "catalog/kits/electronics/wifi-router.py",
+      "twinSha256": "6a08a87e19aad4ea3568f34fffa4b0c6f5e714d914fb21158a0ca3e0edd0be64"
+    },
+    "standard-components/angle-bracket": {
+      "source": "catalog/kits/standard-components/angle-bracket.kcad.ts",
+      "twin": "catalog/kits/standard-components/angle-bracket.py",
+      "twinSha256": "af02f0e54f88fb8553e9db667f97e88d9fb078a93656036593fbc33ae0ad24a1"
+    },
+    "standard-components/base-mounting-plate": {
+      "source": "catalog/kits/standard-components/base-mounting-plate.kcad.ts",
+      "twin": "catalog/kits/standard-components/base-mounting-plate.py",
+      "twinSha256": "3dbf6e4a235d7283df2c13453bb7cdcb55856ccf2478383d50c5451512d36b7a"
+    },
+    "standard-components/beam-coupling": {
+      "source": "catalog/kits/standard-components/beam-coupling.kcad.ts",
+      "twin": "catalog/kits/standard-components/beam-coupling.py",
+      "twinSha256": "308b00ce31a1f76925a2c8be6cfa0390abdfc41a91cd265d81f03a81d1bae79a"
+    },
+    "standard-components/blind-flange": {
+      "source": "catalog/kits/standard-components/blind-flange.kcad.ts",
+      "twin": "catalog/kits/standard-components/blind-flange.py",
+      "twinSha256": "16d51147ec69af3b9c6a5bea041d992b18b6f4eb37242141546b5e0704c5bc62"
+    },
+    "standard-components/bulkhead-adapter": {
+      "source": "catalog/kits/standard-components/bulkhead-adapter.kcad.ts",
+      "twin": "catalog/kits/standard-components/bulkhead-adapter.py",
+      "twinSha256": "71b3c1cabc0b093a741923f651ea5b223bfac5fc6b4874f320491e56a5b98dda"
+    },
+    "standard-components/cable-clamp": {
+      "source": "catalog/kits/standard-components/cable-clamp.kcad.ts",
+      "twin": "catalog/kits/standard-components/cable-clamp.py",
+      "twinSha256": "37f8bed1589931cbd41b90ad52e0001e785119cd7af134779626c75083920450"
+    },
+    "standard-components/cable-gland": {
+      "source": "catalog/kits/standard-components/cable-gland.kcad.ts",
+      "twin": "catalog/kits/standard-components/cable-gland.py",
+      "twinSha256": "a4774da6616ce2f22c51159b90441eea82c4ebbe2b01a6b76e6b486abdace99f"
+    },
+    "standard-components/caster-wheel": {
+      "source": "catalog/kits/standard-components/caster-wheel.kcad.ts",
+      "twin": "catalog/kits/standard-components/caster-wheel.py",
+      "twinSha256": "f365a911680a53ed090bc45ffbff74e69307ad3c3afb061cf7c19bd0f9c47fe3"
+    },
+    "standard-components/clevis-pin": {
+      "source": "catalog/kits/standard-components/clevis-pin.kcad.ts",
+      "twin": "catalog/kits/standard-components/clevis-pin.py",
+      "twinSha256": "2327c88173b2d0f8e4ea803ddfdd71cf9e5d28161ee8e88724d54bf9ebfc3764"
+    },
+    "standard-components/din-rail-end-stop": {
+      "source": "catalog/kits/standard-components/din-rail-end-stop.kcad.ts",
+      "twin": "catalog/kits/standard-components/din-rail-end-stop.py",
+      "twinSha256": "b1bf3c8df3919b6730a0b4debd60e2c77a4c54fd277dece432a7f2f108dc7c12"
+    },
+    "standard-components/din-rail-terminal-block": {
+      "source": "catalog/kits/standard-components/din-rail-terminal-block.kcad.ts",
+      "twin": "catalog/kits/standard-components/din-rail-terminal-block.py",
+      "twinSha256": "1a24989df77a2041f58e4b9eedfc52b2880a58cc0147b1c68281a151364cc3ce"
+    },
+    "standard-components/din-rail": {
+      "source": "catalog/kits/standard-components/din-rail.kcad.ts",
+      "twin": "catalog/kits/standard-components/din-rail.py",
+      "twinSha256": "acdd9809e9ccf1d9acca64b7e6e51ee5d91cc20e6eb6bcb5b52c6f3e40d5b275"
+    },
+    "standard-components/door-hinge": {
+      "source": "catalog/kits/standard-components/door-hinge.kcad.ts",
+      "twin": "catalog/kits/standard-components/door-hinge.py",
+      "twinSha256": "7c85a4e175c67009a2a0c7ec874d3fa05fef1bbe174767b29c1d0b3b1b211658"
+    },
+    "standard-components/drawer-slide-channel": {
+      "source": "catalog/kits/standard-components/drawer-slide-channel.kcad.ts",
+      "twin": "catalog/kits/standard-components/drawer-slide-channel.py",
+      "twinSha256": "d5c669baf6da286ddd0e9d889188ab76827cc984243b27c763cf43503f4c484a"
+    },
+    "standard-components/flange-bearing-housing": {
+      "source": "catalog/kits/standard-components/flange-bearing-housing.kcad.ts",
+      "twin": "catalog/kits/standard-components/flange-bearing-housing.py",
+      "twinSha256": "e4a993e3e5c71701263707a49aa65b1f1e661d6ec266699ac50ec52753332941"
+    },
+    "standard-components/flat-joining-plate": {
+      "source": "catalog/kits/standard-components/flat-joining-plate.kcad.ts",
+      "twin": "catalog/kits/standard-components/flat-joining-plate.py",
+      "twinSha256": "06638bfadb8cac8e8111806ad6cd628580deafc8fb63f663fd44e00b4e96bbf7"
+    },
+    "standard-components/gusset-bracket": {
+      "source": "catalog/kits/standard-components/gusset-bracket.kcad.ts",
+      "twin": "catalog/kits/standard-components/gusset-bracket.py",
+      "twinSha256": "1ac6f0d5de1bd6e2aaa4c69b480390fbdf3c0c9c2427821da4de68de0e104fe2"
+    },
+    "standard-components/handle-pull": {
+      "source": "catalog/kits/standard-components/handle-pull.kcad.ts",
+      "twin": "catalog/kits/standard-components/handle-pull.py",
+      "twinSha256": "790b11ff5967f70ca8d8e2281f0657d3fb9de933f267d3cb83afb6427ccfbf8a"
+    },
+    "standard-components/handwheel": {
+      "source": "catalog/kits/standard-components/handwheel.kcad.ts",
+      "twin": "catalog/kits/standard-components/handwheel.py",
+      "twinSha256": "d455507be701897db39fcd12163a2f103a887f215bee634d62dd2481cf8fa105"
+    },
+    "standard-components/hose-barb-adapter": {
+      "source": "catalog/kits/standard-components/hose-barb-adapter.kcad.ts",
+      "twin": "catalog/kits/standard-components/hose-barb-adapter.py",
+      "twinSha256": "65aa52dbd1802cb7c9472a896895bdb036e2bd4b17955614b6f5dd9e6b437e82"
+    },
+    "standard-components/jaw-coupling": {
+      "source": "catalog/kits/standard-components/jaw-coupling.kcad.ts",
+      "twin": "catalog/kits/standard-components/jaw-coupling.py",
+      "twinSha256": "b7e31a296366bf73c1ba2f8ad15ca634304123d8ae2fa3430b1639d043b1a249"
+    },
+    "standard-components/knurled-knob": {
+      "source": "catalog/kits/standard-components/knurled-knob.kcad.ts",
+      "twin": "catalog/kits/standard-components/knurled-knob.py",
+      "twinSha256": "56d0ec5a868c2e5fd0660ecce9140605b72c3a5441cc534ffbe4ad8e29178f6c"
+    },
+    "standard-components/leveling-foot": {
+      "source": "catalog/kits/standard-components/leveling-foot.kcad.ts",
+      "twin": "catalog/kits/standard-components/leveling-foot.py",
+      "twinSha256": "884f0e59555776a7ff00b6e8c34a6145724465ad54246f447b5501ba49e2e00c"
+    },
+    "standard-components/linear-guide-carriage": {
+      "source": "catalog/kits/standard-components/linear-guide-carriage.kcad.ts",
+      "twin": "catalog/kits/standard-components/linear-guide-carriage.py",
+      "twinSha256": "70f8de98d3e37e7e27d7f5dbfe7ca8b5748c976582adb9336400a1ea17b6935a"
+    },
+    "standard-components/linear-guide-rail": {
+      "source": "catalog/kits/standard-components/linear-guide-rail.kcad.ts",
+      "twin": "catalog/kits/standard-components/linear-guide-rail.py",
+      "twinSha256": "fa1a44b9cb1f5d0947d4b2297b8e35efb02aae79c2716975e7cc317e16d0fbac"
+    },
+    "standard-components/panel-clamp": {
+      "source": "catalog/kits/standard-components/panel-clamp.kcad.ts",
+      "twin": "catalog/kits/standard-components/panel-clamp.py",
+      "twinSha256": "50efed217fe5d6f50a961d9f92fb50ef1f24d301712ad9808b9669e9553c099b"
+    },
+    "standard-components/piano-hinge": {
+      "source": "catalog/kits/standard-components/piano-hinge.kcad.ts",
+      "twin": "catalog/kits/standard-components/piano-hinge.py",
+      "twinSha256": "e32985daa5eb8893857392a7c23f7f605fcf97af90e01ac52fed0e339170a36f"
+    },
+    "standard-components/pillow-block-housing": {
+      "source": "catalog/kits/standard-components/pillow-block-housing.kcad.ts",
+      "twin": "catalog/kits/standard-components/pillow-block-housing.py",
+      "twinSha256": "3f3636ca299dc72ce7c00cf38f217e641ffbbcd99d53803fe335823e6dd4bfa8"
+    },
+    "standard-components/pipe-coupling": {
+      "source": "catalog/kits/standard-components/pipe-coupling.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-coupling.py",
+      "twinSha256": "b44f9b0ddad63d4533951ccd0e8b65a61109d2396af6e9397b3d25c1cfe12d1b"
+    },
+    "standard-components/pipe-elbow-45": {
+      "source": "catalog/kits/standard-components/pipe-elbow-45.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-elbow-45.py",
+      "twinSha256": "77092c28c0609f521d999845b63b2b431ed1767b014c70321a70f67d7528b380"
+    },
+    "standard-components/pipe-elbow-90": {
+      "source": "catalog/kits/standard-components/pipe-elbow-90.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-elbow-90.py",
+      "twinSha256": "cef403d57d8f44ae2c96fffd9c6e39f8ac9a12b3a612e14164f4697e78a0ff1d"
+    },
+    "standard-components/pipe-flange": {
+      "source": "catalog/kits/standard-components/pipe-flange.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-flange.py",
+      "twinSha256": "45e3e7f24110623c118a618906148946b5fbcbf3e05578cca55aed887df3d3f0"
+    },
+    "standard-components/pipe-reducer": {
+      "source": "catalog/kits/standard-components/pipe-reducer.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-reducer.py",
+      "twinSha256": "89c4db4588df63bbcd6cc5c02bfe7e3712cec5f62e624614117cfdb891368d83"
+    },
+    "standard-components/pipe-saddle-clamp": {
+      "source": "catalog/kits/standard-components/pipe-saddle-clamp.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-saddle-clamp.py",
+      "twinSha256": "88cea66c0b9b924a233578b13430b19bbaa0db2d30c948f132832a4ebc3a4766"
+    },
+    "standard-components/pipe-tee": {
+      "source": "catalog/kits/standard-components/pipe-tee.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-tee.py",
+      "twinSha256": "4410b91231bbeffacf3bea4d524c3581963a77bc142fb4b0a5c66e3c56ac0de6"
+    },
+    "standard-components/pipe-union": {
+      "source": "catalog/kits/standard-components/pipe-union.kcad.ts",
+      "twin": "catalog/kits/standard-components/pipe-union.py",
+      "twinSha256": "fcf73b9436eb541a128dbf6e4837af621da12f67709425465ff731a049d64cbc"
+    },
+    "standard-components/retaining-ring": {
+      "source": "catalog/kits/standard-components/retaining-ring.kcad.ts",
+      "twin": "catalog/kits/standard-components/retaining-ring.py",
+      "twinSha256": "3a0c977c73bd866bb68155c76836fe298e1d826bde3e9b579d53a66749f9f066"
+    },
+    "standard-components/rubber-bumper": {
+      "source": "catalog/kits/standard-components/rubber-bumper.kcad.ts",
+      "twin": "catalog/kits/standard-components/rubber-bumper.py",
+      "twinSha256": "69e8c6676f075a77b4f789d03bad47fab61a09412e576882ca79198af4637f5b"
+    },
+    "standard-components/shaft-collar": {
+      "source": "catalog/kits/standard-components/shaft-collar.kcad.ts",
+      "twin": "catalog/kits/standard-components/shaft-collar.py",
+      "twinSha256": "1db267db0a656090be908043bf8a4077a04890d138539dffc8efa3ba0d4ec774"
+    },
+    "standard-components/shaft-coupling": {
+      "source": "catalog/kits/standard-components/shaft-coupling.kcad.ts",
+      "twin": "catalog/kits/standard-components/shaft-coupling.py",
+      "twinSha256": "6e5d8df79031e04ea15580e86df35b9bf03c6c02a1cb5b0fe02551978e9fa339"
+    },
+    "standard-components/shim-pack": {
+      "source": "catalog/kits/standard-components/shim-pack.kcad.ts",
+      "twin": "catalog/kits/standard-components/shim-pack.py",
+      "twinSha256": "16cc0f16e3cbba512ad3842ffc8ac4a53337c21342a5e870f6de6b0aac458e5e"
+    },
+    "standard-components/split-shaft-collar": {
+      "source": "catalog/kits/standard-components/split-shaft-collar.kcad.ts",
+      "twin": "catalog/kits/standard-components/split-shaft-collar.py",
+      "twinSha256": "fc2761d65b7d99560cf93cf7ced504723a086253f0f1e8a9aa9c2e959e6f8b89"
+    },
+    "standard-components/square-mounting-flange": {
+      "source": "catalog/kits/standard-components/square-mounting-flange.kcad.ts",
+      "twin": "catalog/kits/standard-components/square-mounting-flange.py",
+      "twinSha256": "8388eb8db4ffd660f1da0a336d5dce761f4c286a2bbd67123fd97747881e1e19"
+    },
+    "standard-components/t-slot-angle-bracket": {
+      "source": "catalog/kits/standard-components/t-slot-angle-bracket.kcad.ts",
+      "twin": "catalog/kits/standard-components/t-slot-angle-bracket.py",
+      "twinSha256": "17659b6702c2a187cd5c0b1c3f77675beb3551591bb04c8674ee100c09c204ad"
+    },
+    "standard-components/t-slot-end-cap": {
+      "source": "catalog/kits/standard-components/t-slot-end-cap.kcad.ts",
+      "twin": "catalog/kits/standard-components/t-slot-end-cap.py",
+      "twinSha256": "a9ed851543c0e4ddc8ca812f651d89b38a4f5f56e04cfdf9c5393234631da3c6"
+    },
+    "standard-components/timing-belt-pulley": {
+      "source": "catalog/kits/standard-components/timing-belt-pulley.kcad.ts",
+      "twin": "catalog/kits/standard-components/timing-belt-pulley.py",
+      "twinSha256": "e6ccb708885f7cc114038ab7fc1c5c437323dc928ca4fc541b97a458480e8476"
+    },
+    "standard-components/tube-clamp": {
+      "source": "catalog/kits/standard-components/tube-clamp.kcad.ts",
+      "twin": "catalog/kits/standard-components/tube-clamp.py",
+      "twinSha256": "0be5fe6f0ead60db50d46a31bd8273a035692cda17402daaf6db0f3152ccf517"
+    },
+    "standard-components/tubular-spacer": {
+      "source": "catalog/kits/standard-components/tubular-spacer.kcad.ts",
+      "twin": "catalog/kits/standard-components/tubular-spacer.py",
+      "twinSha256": "dd8af5a55b54dce0c0570bfcf94a5c841fc6fe2d3c3d800ca95c9c6b5d8de131"
+    },
+    "standard-components/u-bracket": {
+      "source": "catalog/kits/standard-components/u-bracket.kcad.ts",
+      "twin": "catalog/kits/standard-components/u-bracket.py",
+      "twinSha256": "c3e49ebfdc5aea921e4a9223a208e5c43ecf9b5f09b625bb70dfd32fb24bf926"
+    },
+    "standard-components/v-belt-pulley": {
+      "source": "catalog/kits/standard-components/v-belt-pulley.kcad.ts",
+      "twin": "catalog/kits/standard-components/v-belt-pulley.py",
+      "twinSha256": "9c09facc1481ebb5bde7b7e3380515e3563a7ada77a49c0538f4ce4a442abc30"
+    },
+    "tools-equipment/adjustable-wrench": {
+      "source": "catalog/kits/tools-equipment/adjustable-wrench.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/adjustable-wrench.py",
+      "twinSha256": "4111d3dd245163495ad41915de63587a66a447152f87c23e162986437aff25f6"
+    },
+    "tools-equipment/chainsaw": {
+      "source": "catalog/kits/tools-equipment/chainsaw.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/chainsaw.py",
+      "twinSha256": "aaf33611d9fa8299c89d951e636490a030060860087a6f5317df3eccaae97fcc"
+    },
+    "tools-equipment/claw-hammer": {
+      "source": "catalog/kits/tools-equipment/claw-hammer.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/claw-hammer.py",
+      "twinSha256": "9695a63a27b9695d03be7ffc2bd7fa1b93e2f629510c39472093f82ee045d955"
+    },
+    "tools-equipment/garden-spade": {
+      "source": "catalog/kits/tools-equipment/garden-spade.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/garden-spade.py",
+      "twinSha256": "e7b671b5e254e5f9e2681f3df944dcb18c95ae81ab0eb5a7be075c085d153e06"
+    },
+    "tools-equipment/hand-saw": {
+      "source": "catalog/kits/tools-equipment/hand-saw.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/hand-saw.py",
+      "twinSha256": "c7d4bf4d0d95b2cfb18e3b98afc957731a5e86c9b388e2cf946ae8c99a1150e5"
+    },
+    "tools-equipment/pickaxe": {
+      "source": "catalog/kits/tools-equipment/pickaxe.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/pickaxe.py",
+      "twinSha256": "437ce37cb1a0a92fc76165e89f5074fc9e094a8d71ad9a32b6f2e3a7286ba7b6"
+    },
+    "tools-equipment/pliers": {
+      "source": "catalog/kits/tools-equipment/pliers.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/pliers.py",
+      "twinSha256": "ea3ed8615327b4235d999a537da1a40fb349cc6e29d43e7276c3e018523ae42c"
+    },
+    "tools-equipment/power-drill": {
+      "source": "catalog/kits/tools-equipment/power-drill.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/power-drill.py",
+      "twinSha256": "bd1a62099154d3a5f46605ccdc288dc3e4ec2547c291126dadb81465e0958a66"
+    },
+    "tools-equipment/rolling-tool-chest": {
+      "source": "catalog/kits/tools-equipment/rolling-tool-chest.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/rolling-tool-chest.py",
+      "twinSha256": "c5c46566eff81f708aa5aa874ab9ffae413b7879a4df134fb102e6833a29f479"
+    },
+    "tools-equipment/sawhorse": {
+      "source": "catalog/kits/tools-equipment/sawhorse.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/sawhorse.py",
+      "twinSha256": "05d26f565512e8d1a6a9ff7de2efcb7c47d080a785de34660360e62f25162514"
+    },
+    "tools-equipment/screwdriver": {
+      "source": "catalog/kits/tools-equipment/screwdriver.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/screwdriver.py",
+      "twinSha256": "5725838af9eafa166950bb363e7e9d53cb8c9f99ddf6e30c1894f920953e9570"
+    },
+    "tools-equipment/sledgehammer": {
+      "source": "catalog/kits/tools-equipment/sledgehammer.kcad.ts",
+      "twin": "catalog/kits/tools-equipment/sledgehammer.py",
+      "twinSha256": "3d3dc0ef914234d0182e2f31e26360a857a855a3f6478c78378c43ec22f81b1a"
+    }
+  }
+}

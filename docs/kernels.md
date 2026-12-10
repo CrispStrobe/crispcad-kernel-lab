@@ -49,6 +49,16 @@ rejects any import of OpenCASCADE: native runs succeed, the same commands on
   (bottling pail 2 mm, weigh-hopper transition 1 mm). Build time 6.8 h over 4 workers
   (2.2 h wall, median 1.0 s per model; slowest `fire-rescue/aerial-ladder-fire-engine`, 64 min)
   at a load average of 5 to 440 from other sessions.
+- Python twins (2026-12-10, `experiments/python-twin-oracle/`): the 74 models upstream
+  rewrote in build123d are kept in both languages, and each `.kcad.ts` is built on
+  `smlib-native` and on `occt` against upstream's `.py` on build123d, at default parameters
+  and every choice value (256 variants). After 15 `.kcad.ts` fixes found by the comparison
+  (one bug, five upstream redesigns, nine n-gon prisms the TS built as true cylinders),
+  245 of 256 variants agree to 1e-6 in volume, area and box. The other 11 are kernel
+  accuracy: on three models with an analytic volume (a cylinder pierced by a perpendicular
+  cylinder) `smlib-native` is within 6e-10 and OpenCASCADE, under build123d and under
+  `occt` alike, is off by up to 7.4e-5; the fourth is a helical slot built three ways
+  (3.6e-5).
 - All 2402 catalog models, built on `smlib-native` with OpenCASCADE blocked from
   loading (2026-11-27, commit `4bd3ee9c9`, `experiments/kernel-qualification/catalogCoverage.ts`,
   results in `results-catalog-native.json`): **2402 of 2402 (100%)** built without an error,

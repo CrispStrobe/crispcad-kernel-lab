@@ -78247,8 +78247,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/bookshelf-speaker.kcad.ts",
       "preview": "/assets/electronics-bookshelf-speaker.png",
-      "sourceSha256": "5b5f6092901defd9bf6810e1cc47d98d311c55153ada1ddb41b5c46cfba5c74c",
-      "triangleBudget": 280,
+      "sourceSha256": "8f281533714a63e761469e86625c612e4acac347c650ed2d50a9dbea31e4497b",
+      "triangleBudget": 400,
       "params": [
         {
           "name": "size",
@@ -78316,7 +78316,7 @@
         }
       },
       "stats": {
-        "triangles": 256,
+        "triangles": 324,
         "sizeM": [
           0.18,
           0.31,
@@ -78680,8 +78680,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/crt-television.kcad.ts",
       "preview": "/assets/electronics-crt-television.png",
-      "sourceSha256": "317281001530bedd335f82cd818cc8e9972369843fb68ac826bc38265f83bfd8",
-      "triangleBudget": 260,
+      "sourceSha256": "5bc53e61890ab80d976d772c2ad47feefe19e96a38cedbdbc7956f50c30286a7",
+      "triangleBudget": 460,
       "params": [
         {
           "name": "sizeIn",
@@ -78751,7 +78751,7 @@
         }
       },
       "stats": {
-        "triangles": 240,
+        "triangles": 384,
         "sizeM": [
           0.620728,
           0.8395,
@@ -78842,8 +78842,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/desk-phone.kcad.ts",
       "preview": "/assets/electronics-desk-phone.png",
-      "sourceSha256": "9d34024a4b1439f768959a8a8177cfa6abbf66ae46578ef063f314e3090d76dc",
-      "triangleBudget": 300,
+      "sourceSha256": "76b8a8a9d27c3af730b39c11ece3a9c81d44764649b68fbadb54797a30b39b9e",
+      "triangleBudget": 900,
       "params": [
         {
           "name": "style",
@@ -78980,8 +78980,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/desktop-tower.kcad.ts",
       "preview": "/assets/electronics-desktop-tower.png",
-      "sourceSha256": "b0ed0ba6a5e67b2e083cf5160e8b7e01b2f5736b4ad62d21ae8dd61679f58bcc",
-      "triangleBudget": 220,
+      "sourceSha256": "0ad4827e47aa309547f3c41c8a7638c7ba151e904a734580461417d72ac132f4",
+      "triangleBudget": 340,
       "params": [
         {
           "name": "style",
@@ -79050,7 +79050,7 @@
         }
       },
       "stats": {
-        "triangles": 208,
+        "triangles": 288,
         "sizeM": [
           0.214,
           0.466,
@@ -79660,7 +79660,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/retro-radio.kcad.ts",
       "preview": "/assets/electronics-retro-radio.png",
-      "sourceSha256": "47ba9e15a82b2d38ec7800c7cdaad51e55a4bc5e2fa5893e72fbdf57ee68acc6",
+      "sourceSha256": "2958f969c35c32c849b4dfd1607e5ee26ef6071af9887df1ea3fddb25cb39672",
       "triangleBudget": 280,
       "params": [
         {
@@ -79712,7 +79712,7 @@
         }
       },
       "stats": {
-        "triangles": 240,
+        "triangles": 248,
         "sizeM": [
           0.354,
           0.42,
@@ -79929,8 +79929,8 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/electronics/wifi-router.kcad.ts",
       "preview": "/assets/electronics-wifi-router.png",
-      "sourceSha256": "06e6b95a3cc5a32b8a7634e42701f4df3a570ebcc9cd8b303b1d926d80a57d3a",
-      "triangleBudget": 290,
+      "sourceSha256": "52d553997b5c270d10640c11d3fd3d495502759cf48fe952246a5f2e87db8d99",
+      "triangleBudget": 500,
       "params": [
         {
           "name": "antennas",
@@ -79983,7 +79983,7 @@
         }
       },
       "stats": {
-        "triangles": 244,
+        "triangles": 392,
         "sizeM": [
           0.291683,
           0.199435,
@@ -80005,6 +80005,9 @@
           "name": "vent",
           "color": "#3c3f45",
           "parts": [
+            "network-port-0",
+            "network-port-1",
+            "network-port-2",
             "foot--1--1",
             "foot-1--1",
             "foot--1-1",
@@ -311125,7 +311128,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/standard-components/base-mounting-plate.kcad.ts",
       "preview": "/assets/standard-components-base-mounting-plate.png",
-      "sourceSha256": "9b0ffee21e8a9c61e3e378d8229c326ee5a7cc09ae96e0c540de79537021303c",
+      "sourceSha256": "69aa7d31be54a4811bf2f3a91a544b7238ed5e116c79ac5ec89b3d5d2cbcc048",
       "triangleBudget": 1300,
       "params": [
         {
@@ -311328,7 +311331,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/standard-components/blind-flange.kcad.ts",
       "preview": "/assets/standard-components-blind-flange.png",
-      "sourceSha256": "f3d6d70823b6d4c33352185acfe7b485b93574d31948145c8c4adc2b9ebbf05f",
+      "sourceSha256": "aa415af358cff35395f267bc5385d113fc8c52af7afc2f062c8b8d94a01c996c",
       "triangleBudget": 1500,
       "params": [
         {
@@ -311657,7 +311660,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/standard-components/cable-gland.kcad.ts",
       "preview": "/assets/standard-components-cable-gland.png",
-      "sourceSha256": "c441ec560cf3eed47a9dff208b72f6d1d6765b72ba3b37be8368b19b143c4370",
+      "sourceSha256": "878fc45a3015c7971fe5e6d209f285d6805a1f990682c7f29b96c1a15a0297c6",
       "triangleBudget": 900,
       "params": [
         {
@@ -311728,7 +311731,7 @@
         }
       },
       "stats": {
-        "triangles": 812,
+        "triangles": 788,
         "sizeM": [
           0.04,
           0.047,
@@ -312595,7 +312598,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/standard-components/flat-joining-plate.kcad.ts",
       "preview": "/assets/standard-components-flat-joining-plate.png",
-      "sourceSha256": "7bec1718c72ee375df5a6c84b872bf52f563edce63143ce49fb48f4879259280",
+      "sourceSha256": "9ddc66f4dac5efae22bc7cd5582659c68b3b4705c8bf55f70fdbc07699daff6d",
       "triangleBudget": 800,
       "params": [
         {
@@ -312648,7 +312651,7 @@
         }
       },
       "stats": {
-        "triangles": 572,
+        "triangles": 476,
         "sizeM": [
           0.084,
           0.0075,
@@ -314251,7 +314254,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/standard-components/pipe-flange.kcad.ts",
       "preview": "/assets/standard-components-pipe-flange.png",
-      "sourceSha256": "e8b1d432e4a8d8d3c61b860c784b0143cd9e46ea8adc77de4f6899dd0f44e026",
+      "sourceSha256": "4d91bab4002cc56bcfe26f7c4ee7f410a7b6753d65b66be98c6dc66114b04b71",
       "triangleBudget": 1500,
       "params": [
         {
@@ -338684,7 +338687,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/tools-equipment/adjustable-wrench.kcad.ts",
       "preview": "/assets/tools-equipment-adjustable-wrench.png",
-      "sourceSha256": "9a7b9fafa63e6c76966a92a861e83d435f1a0f65fc298b906f9cf94f86c0c537",
+      "sourceSha256": "63bdd73c3c53c1b26e3fe7af632bbff14b29140a14a21198cd93ce1bb33e1f76",
       "triangleBudget": 280,
       "params": [
         {
@@ -338738,7 +338741,7 @@
         }
       },
       "stats": {
-        "triangles": 264,
+        "triangles": 200,
         "sizeM": [
           0.261,
           0.014,
@@ -338942,7 +338945,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/tools-equipment/claw-hammer.kcad.ts",
       "preview": "/assets/tools-equipment-claw-hammer.png",
-      "sourceSha256": "55719b925937fb809e86d85dd0fb05d6f0d2c80ea52bf7a5c54b921aa31a6b42",
+      "sourceSha256": "52f7c079dab3b643b958e06be1666de7fdd2e2922c8e2f96b4079b8aa78dc013",
       "triangleBudget": 220,
       "params": [
         {
@@ -338998,7 +339001,7 @@
         }
       },
       "stats": {
-        "triangles": 168,
+        "triangles": 136,
         "sizeM": [
           0.33,
           0.03,
@@ -339178,7 +339181,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/tools-equipment/hand-saw.kcad.ts",
       "preview": "/assets/tools-equipment-hand-saw.png",
-      "sourceSha256": "8a97e640eef10bb232d92a71534aa3671b8fce11cfec48df21fb2c452f446971",
+      "sourceSha256": "13dcfcce9051df514a6f34c67a3a2bf7b10e77b0abee4b0fdc0eae36c065db2b",
       "triangleBudget": 420,
       "params": [
         {
@@ -339234,7 +339237,7 @@
         }
       },
       "stats": {
-        "triangles": 332,
+        "triangles": 260,
         "sizeM": [
           0.7,
           0.026,
@@ -339420,7 +339423,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/tools-equipment/pliers.kcad.ts",
       "preview": "/assets/tools-equipment-pliers.png",
-      "sourceSha256": "0572e722ec82e573a6b1de466f7537c47f516f6f38a0711a6be1c3e1c13caf86",
+      "sourceSha256": "c0765a8b6ef03bac479beb6d60a02e12a09c39fe0012ab792ab547e9726ce260",
       "triangleBudget": 200,
       "params": [
         {
@@ -339462,7 +339465,7 @@
         }
       },
       "stats": {
-        "triangles": 140,
+        "triangles": 124,
         "sizeM": [
           0.25683,
           0.017,

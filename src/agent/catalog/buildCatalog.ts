@@ -27,6 +27,7 @@ import type { ParamEntry } from '../../shared/runtime/paramTable';
 import { AssetMetadataInputSchema, type AssetMetadata, type AssetRig } from '../../shared/assets/assetSchema';
 import { catalogSourceId, catalogSourceLanguage } from '../../shared/assets/catalogSource';
 import { evalBuild123dCatalogAsset } from './build123dCatalogAsset';
+import { pythonTwinPaths } from './pythonTwins';
 
 interface GlbKernelcadExtras {
   stats: {
@@ -54,13 +55,17 @@ export function listCatalogKitIds(repoRoot: string): string[] {
 /**
  * Catalog sources of one kit, as sorted repo-relative paths: the `.py` and
  * `.kcad.ts` files directly inside `catalog/kits/<kit>/`. Files in deeper
- * folders (demo and check scripts) are not assets.
+ * folders (demo and check scripts) are not assets. A `.py` registered in
+ * `catalog/python-twins.json` is the Python twin of a `.kcad.ts` source and is
+ * not listed: the `.kcad.ts` is the asset.
  */
 export function listCatalogSources(repoRoot: string, kitId: string): string[] {
   const kitDir = join(repoRoot, 'catalog', 'kits', kitId);
+  const twins = pythonTwinPaths(repoRoot);
   const files = readdirSync(kitDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && catalogSourceId(entry.name) !== undefined)
     .map((entry) => entry.name)
+    .filter((name) => !twins.has(`catalog/kits/${kitId}/${name}`))
     .sort();
   const ids = files.map((file) => catalogSourceId(file));
   const clash = ids.find((id, index) => ids.indexOf(id) !== index);

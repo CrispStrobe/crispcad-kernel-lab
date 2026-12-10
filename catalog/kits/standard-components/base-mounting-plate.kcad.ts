@@ -31,6 +31,10 @@ const block = (x: number, y: number, z: number, w: number, d: number, h: number)
 const corners: [number, number][] = [[-22, -22], [22, -22], [22, 22], [-22, 22]];
 const perimeter: [number, number][] = [...corners, [0, -22], [22, 0], [0, 22], [-22, 0]];
 const holes = holePattern.value === '8-perimeter' ? perimeter : corners;
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('base-mounting-plate');
 
 let plate = block(-30 * s, -30 * s, 0, 60 * s, 60 * s, 5 * s);
@@ -43,7 +47,7 @@ a.part('locating-boss', cylinder(12 * s, 9 * s, 12).translate(0, 0, 5 * s).color
 if (fasteners.value === 'installed') {
   for (const [index, [x, y]] of holes.entries()) {
     const bolt = cylinder(5.2 * s, 2.45 * s, 10)
-      .union(cylinder(2.1 * s, 4.1 * s, 6).translate(0, 0, 5 * s));
+      .union(prism(4.1 * s, 6, 2.1 * s).translate(0, 0, 5 * s));
     a.part(`mounting-bolt-${index + 1}`, bolt.translate(x * s, y * s, 0).color(zinc));
   }
 }

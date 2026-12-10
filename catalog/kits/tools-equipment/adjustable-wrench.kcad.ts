@@ -33,11 +33,15 @@ const HT = 14 * s; // head thickness
 const ht = 8 * s; // handle thickness
 const zc = HT / 2;
 
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('adjustable-wrench');
 // Handle: tapered bar with a cut end, a hexagonal hang hole near the butt.
 let body = extrudePolygon(P([[-125, -9], [-118, -12], [60, -15], [60, 15], [-118, 12], [-125, 9]]), ht)
   .translate(0, 0, zc - ht / 2)
-  .subtract(cylinder(HT, 5 * s, 6).translate(-110 * s, 0, 0));
+  .subtract(prism(5 * s, 6, HT).translate(-110 * s, 0, 0));
 // Fixed jaw and head body (the upper jaw, +Y side), with the jaw slot open to +X.
 body = body.union(extrudePolygon(P([[45, -14], [70, -30], [92, -30], [92, 9], [132, 13], [134, 24], [118, 34], [84, 34], [56, 18]]), HT))
   // Window through the head that shows the worm screw.
@@ -47,11 +51,11 @@ a.part('steel', body.color(steel));
 a.part('jaw', extrudePolygon(P([[90, -26], [128, -26], [134, -15], [132, -7], [91, -7]]), HT - 2 * s)
   .translate(0, 0, s).color(steel));
 // Knurled worm screw: an octagonal roller across the head, proud of both faces.
-a.part('screw', cylinder(30 * s, 7 * s, 8).rotateY(90).translate(62 * s, -20 * s, zc).color(screw));
+a.part('screw', prism(7 * s, 8, 30 * s).rotateY(90).translate(62 * s, -20 * s, zc).color(screw));
 if (gripStyle.value === 'dipped') {
   a.part('grip', extrudePolygon(P([[-127, -11], [-118, -14], [20, -16], [20, 16], [-118, 14], [-127, 11]]), ht + 3 * s)
     .translate(0, 0, zc - (ht + 3 * s) / 2)
-    .subtract(cylinder(HT, 5 * s, 6).translate(-110 * s, 0, 0)).color(grip));
+    .subtract(prism(5 * s, 6, HT).translate(-110 * s, 0, 0)).color(grip));
 }
 
 return a.model();

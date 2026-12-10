@@ -69,6 +69,17 @@ a development dependency outside the runtime closure (licence policy in
 [CLAUDE.md](CLAUDE.md)), and `lib.fromIGES` loads it only when called. Its license
 text is retained in [`licenses/occt-import-js/LICENSE.md`](licenses/occt-import-js/LICENSE.md).
 
+### build123d (development tool, Python twins oracle)
+
+`build123d` (Apache-2.0) evaluates upstream's build123d catalog sources, kept as Python
+twins of 74 `.kcad.ts` assets (`catalog/python-twins.json`), in the
+`experiments/python-twin-oracle/` comparison. It runs on OCP, a binding of OpenCASCADE
+(LGPL-2.1 with the OCCT exception). The lab installs it only in a developer's own Python
+environment (for example a venv under `~/.cache`); it is not an npm package, not in
+`package-lock.json`, and no shipped code imports or spawns it except the build123d catalog
+path inherited from upstream, which the lab's catalog does not use (its index builds only
+`.kcad.ts` sources). It must never become a runtime dependency.
+
 The cube test fixture in `examples/interoperability/iges-cube/` is copied
 unchanged from that package's `test/testfiles/cube-10x10mm/` data and retains
 the source attribution found in its IGES global section.

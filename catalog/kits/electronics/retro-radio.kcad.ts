@@ -57,8 +57,6 @@ if (style.value === 'cathedral') {
       const a = (k / n) * (Math.PI / 2);
       pts.push([-hw * Math.cos(a) * (1 - 0.15 * Math.sin(a)), zs0 + (top - zs0) * Math.sin(a)]);
     }
-    // Drop the duplicated apex.
-    pts.splice(2 + n + 1, 1);
     return pts;
   };
   r.part('plinth', blk(-W / 2 - 12, fy - 10, 0, W / 2 + 12, D / 2 + 6, 30).color(wood));

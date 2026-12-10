@@ -3,8 +3,23 @@
 > **CrispCAD kernel lab: author catalog assets as `.kcad.ts`.** Upstream kernelCAD
 > requires new assets in build123d Python and moved 74 assets to it on 2026-12-07.
 > build123d runs on OpenCASCADE (LGPL), which this lab is removing, and the native
-> SMLib kernel cannot build Python sources, so the lab keeps those 74 assets as
-> `.kcad.ts` and adds new ones as `.kcad.ts`. The build123d contract below is kept for
+> SMLib kernel cannot build Python sources. The lab keeps **both** versions of those 74:
+>
+> - the `.kcad.ts` is the asset: `catalog/index.json` points at it, the lab builds it on
+>   the native kernel (no OpenCASCADE) and ships it;
+> - upstream's `.py` stays next to it, at upstream's path and unchanged, as the **Python
+>   twin**: a reference for future upstream edits and a geometry oracle.
+>   `catalog/python-twins.json` lists every pair with the twin's SHA-256 and the upstream
+>   commit (regenerate with `npx tsx scripts/updatePythonTwins.ts [--upstream <sha>]`);
+>   only a listed `.py` may share an id with a `.kcad.ts`. The twin is never built into
+>   the index, previews or downloads.
+>
+> `experiments/python-twin-oracle/` builds each twin on build123d and each `.kcad.ts` on
+> the native kernel and on OCCT and compares volume, area and box part by part. build123d
+> is a development-only tool there (OCP/OpenCASCADE is LGPL): never a runtime dependency.
+> When an upstream merge changes a twin, port the change to the `.kcad.ts` and rerun the
+> oracle; a new Python-only upstream asset is ported to `.kcad.ts` by hand (see the
+> oracle README). New lab assets are `.kcad.ts`. The build123d contract below is kept for
 > reference; the pipeline still accepts `.py` sources when build123d is installed.
 > `npm run catalog:check-new-format` is upstream's gate and does not apply here.
 
@@ -96,7 +111,8 @@ for side in (-1, 1):
   and large props 80–600, building pieces up to 1500.
 - Only a file directly inside `catalog/kits/<kit>/` is an asset. Helper scripts
   in deeper folders are ignored. One asset id cannot have both a `.py` and a
-  `.kcad.ts` source.
+  `.kcad.ts` source, except a Python twin listed in `catalog/python-twins.json`
+  (the `.kcad.ts` is then the asset).
 
 ## Check and preview
 

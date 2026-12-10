@@ -56,6 +56,22 @@ describe('listCatalogSources', () => {
     expect(() => listCatalogSources(root, 'clash-kit')).toThrow(CatalogBuildError);
   });
 
+  it('lists the .kcad.ts of an asset whose .py is a registered Python twin', () => {
+    write('catalog/kits/twin-kit/crate.py');
+    write('catalog/kits/twin-kit/crate.kcad.ts');
+    writeFileSync(join(root, 'catalog/python-twins.json'), JSON.stringify({
+      schemaVersion: 1,
+      upstreamCommit: 'abc',
+      twins: { 'twin-kit/crate': { source: 'catalog/kits/twin-kit/crate.kcad.ts', twin: 'catalog/kits/twin-kit/crate.py', twinSha256: '' } },
+    }));
+    try {
+      expect(listCatalogSources(root, 'twin-kit')).toEqual(['catalog/kits/twin-kit/crate.kcad.ts']);
+      expect(() => listCatalogSources(root, 'clash-kit')).toThrow(CatalogBuildError);
+    } finally {
+      rmSync(join(root, 'catalog/python-twins.json'));
+    }
+  });
+
   it('does not list the nested check script of the real standard-components kit', () => {
     const sources = listCatalogSources(repoRoot, 'standard-components');
     expect(sources.length).toBeGreaterThan(0);

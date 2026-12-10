@@ -28,6 +28,10 @@ presets({
 
 const s = size.value === 'compact' ? 0.75 : size.value === 'large' ? 1.25 : 1;
 const count = Number(boltCount.value);
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('pipe-flange');
 const boltPositions: [number, number][] = [];
 for (let i = 0; i < count; i++) {
@@ -50,7 +54,7 @@ a.part('slip-on-neck', neck.color(stainless));
 if (fasteners.value === 'installed') {
   for (const [index, [x, y]] of boltPositions.entries()) {
     const bolt = cylinder(6 * s, 2.35 * s, 10)
-      .union(cylinder(2.1 * s, 4.1 * s, 6).translate(0, 0, 5.85 * s));
+      .union(prism(4.1 * s, 6, 2.1 * s).translate(0, 0, 5.85 * s));
     a.part(`flange-bolt-${index + 1}`, bolt.translate(x * s, y * s, 0).color(zinc));
   }
 }

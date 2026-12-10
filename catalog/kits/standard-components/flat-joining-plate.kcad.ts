@@ -29,6 +29,10 @@ const count = holeCount.value === 'three' ? 3 : holeCount.value === 'five' ? 5 :
 const holeXs = Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * 20 * s);
 const plateLength = (20 * (count - 1) + 24) * s;
 const block = (x: number, y: number, z: number, w: number, d: number, h: number) => box(w, d, h).translate(x, y, z);
+// A regular n-gon prism of circumradius r and height h, base on z = 0, first vertex on +X
+// (cylinder(h, r, n) ignores n and builds a true cylinder).
+const prism = (r: number, n: number, h: number) =>
+  extrudePolygon(Array.from({ length: n }, (_, k) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)] as [number, number]), h);
 const a = assembly('flat-joining-plate');
 const t=5*s;
 let plate = block(-plateLength / 2, -12 * s, 0, plateLength, 24 * s, t);
@@ -40,6 +44,6 @@ plate = plate.holes('top', {
 a.part('plate', plate.color(steel));
 for (const [i, x] of holeXs.entries()) {
   a.part(`bolt-shank-${i + 1}`,cylinder(t,2.3*s,8).translate(x,0,0).color(zinc));
-  a.part(`bolt-head-${i + 1}`,cylinder(2.5*s,4*s,6).translate(x,0,t).color(zinc));
+  a.part(`bolt-head-${i + 1}`,prism(4*s,6,2.5*s).translate(x,0,t).color(zinc));
 }
 return a.model();
