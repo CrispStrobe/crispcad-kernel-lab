@@ -9,8 +9,8 @@ import { propagateTransformHistory } from '../../../../kernel/naming/evolutionRe
 import type { HistoryMap } from '../../../../kernel/naming/evolutionRecord';
 import { HINT_TEMPLATES } from '../../../../shared/diagnostics/registry';
 import type { FeatureRecord } from '../../../../shared/intent/featureRecord';
-import { isValidPlaneSpec } from '../../../../shared/intent/types';
-import type { PatternSpec, PlaneSpec } from '../../../../shared/intent/types';
+import { isValidMirrorPlaneSpec } from '../../../../shared/intent/types';
+import type { PatternSpec, MirrorPlaneSpec } from '../../../../shared/intent/types';
 import { built, finished, noShape, type LowerContext, type LowerOutcome } from './context';
 
 /** `mirror` — reflects the base and unions the two halves. */
@@ -28,16 +28,16 @@ export function lowerMirror(ctx: LowerContext, r: FeatureRecord): LowerOutcome {
     });
     throw new Error('mirror: no base shape');
   }
-  const meta = r.metadata as { plane?: PlaneSpec } | undefined;
+  const meta = r.metadata as { plane?: MirrorPlaneSpec } | undefined;
   const plane = meta?.plane;
-  if (!isValidPlaneSpec(plane)) {
+  if (!isValidMirrorPlaneSpec(plane)) {
     ctx.diagnostics.push({
       target: 'export-occt',
       code: 'feature.invalid-args',
       featureId: r.id,
       severity: 'error',
       message: `mirror requires a valid plane spec; got ${JSON.stringify(plane)}.`,
-      hint: "Pass 'xy', 'xz', 'yz', or { plane: '<cardinal>', offset: <number> }.",
+      hint: "Pass 'xy', 'xz', 'yz', { plane: '<cardinal>', offset: <number> }, or { origin: [x, y, z], normal: [nx, ny, nz] }.",
     });
     return finished(base);
   }
@@ -95,11 +95,19 @@ function buildPatternInstances(pattern: PatternSpec): PatternInstance[] {
       });
     }
   } else if (pattern.kind === 'circular') {
+    // The instances turn about the axis LINE: through `pivot` when given,
+    // otherwise through the world origin (the pre-pivot record shape).
+    const pivot = pattern.pivot;
     for (let i = 1; i < pattern.count; i++) {
       const ang = (pattern.angleDeg / pattern.count) * i;
       instances.push({
         i,
-        applyTo: (sh) => sh.rotate(pattern.axis, ang),
+        applyTo: (sh) => (pivot === undefined
+          ? sh.rotate(pattern.axis, ang)
+          : sh
+            .translate(-pivot[0], -pivot[1], -pivot[2])
+            .rotate(pattern.axis, ang)
+            .translate(pivot[0], pivot[1], pivot[2])),
       });
     }
   } else {

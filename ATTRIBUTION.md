@@ -37,6 +37,15 @@ hand edits.
 | --- | --- | --- | --- | --- |
 | SolidCraft CI ledger (`assets/reference-parts/solidcraft/`, `docs/solidcraft-ledger.md`) | [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) | `expected.json` and `recipe.json` for each oracle case. Engine code and reference meshes are not included. kernelCAD `.kcad.ts` parts under `parts/` are original. | Apache-2.0 (upstream is Apache-2.0 OR MIT; this copy uses Apache-2.0). Text: [`LICENSE-APACHE`](assets/reference-parts/solidcraft/LICENSE-APACHE) | `7a6c884418698e9c9fb0e6f97b9b847998c58c49` |
 
+### Native CAD import test data and optional converter
+
+The NIST FTC-06 SolidWorks part and STEP geometry twin under
+`tests/fixtures/native-cad-import/` are U.S. Government works in the public
+domain; the fixture README records the source page and checksums. Native
+SolidWorks import can invoke cadmpeg 0.6.12 or newer as an external command.
+KernelCAD does not bundle cadmpeg source or binaries; its Apache-2.0 license
+and project link are recorded in [NOTICE](NOTICE).
+
 ### Opt-in solid-modeling dependency
 
 `@classcad/smlibwasm` is pinned to 0.6.2. The ClassCAD JavaScript bindings are
@@ -49,6 +58,20 @@ Copyright 2009, 2010, 2013–2016 by the Brotli Authors).
 See [NOTICE](NOTICE) and [retained license texts](licenses/smlibwasm/).
 The kernel loads only when explicitly selected; kernelCAD does not ship native
 experimental core patches.
+
+### IGES translation dependency and fixture
+
+`occt-import-js` 0.0.23 translates IGES geometry to a tessellated mesh for
+`lib.fromIGES`. KernelCAD sews and validates that mesh as a faceted B-rep; it
+does not claim to preserve analytic IGES surfaces. The dependency is LGPL-2.1.
+Upstream kernelCAD made it a runtime dependency; the CrispCAD kernel lab keeps it
+a development dependency outside the runtime closure (licence policy in
+[CLAUDE.md](CLAUDE.md)), and `lib.fromIGES` loads it only when called. Its license
+text is retained in [`licenses/occt-import-js/LICENSE.md`](licenses/occt-import-js/LICENSE.md).
+
+The cube test fixture in `examples/interoperability/iges-cube/` is copied
+unchanged from that package's `test/testfiles/cube-10x10mm/` data and retains
+the source attribution found in its IGES global section.
 
 ### Boolean keep-parts idea
 

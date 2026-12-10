@@ -3,7 +3,7 @@
 //
 // Capability-guarded façade over the node-only parts features.
 //
-// `lib.fromSTEP` / `fromBREP` / `fromSTL` / `from3MF` read files off disk; `lib.findPart`,
+// `lib.fromSTEP` / `fromBREP` / `fromSTL` / `from3MF` / `fromOBJ` / `fromPLY` / `fromIGES` read files off disk; `lib.findPart`,
 // `lib.fetchPart` and `lib.standard.*` additionally reach the parts catalog
 // (disk cache + network). Their implementations pull `node:fs`, `node:crypto`,
 // `node:path` and `node:url`, and `src/modeling/api.ts` imported all of them
@@ -26,8 +26,9 @@ import type { Shape } from '../capture/proxy';
 import type { Sketch } from '../capture/sketch';
 import type { CaptureSession } from '../capture/captureSession';
 import type { FromStepOptions } from './fromSTEP';
+import type { FromNativeCADOptions } from './fromNativeCAD';
 import type { FromSTLOptions, MeshFromGLBOptions } from './fromMeshFormats';
-import type { From3MFOptions } from './fromMeshFormats';
+import type { From3MFOptions, FromIGESOptions, FromOBJOptions, FromPLYOptions } from './fromMeshFormats';
 import type { FromDXFOptions, FromSVGOptions } from './fromVectorFormats';
 import type { FetchPartOpts } from './fetchPart';
 import type { FindPartOpts, FindPartResult } from './findPart';
@@ -48,6 +49,16 @@ export async function fromSTEPViaHost(
   requireHostFs('lib.fromSTEP()');
   const { fromSTEP } = await import('./fromSTEP');
   return fromSTEP(ctx, path, opts);
+}
+
+export async function fromNativeCADViaHost(
+  ctx: HostPartsCtx,
+  path: string,
+  opts?: FromNativeCADOptions,
+): Promise<Shape> {
+  requireHostFs('lib.fromNativeCAD()');
+  const { fromNativeCAD } = await import('./fromNativeCAD');
+  return fromNativeCAD(ctx, path, opts);
 }
 
 export async function fromBREPViaHost(ctx: HostPartsCtx, path: string): Promise<Shape> {
@@ -74,6 +85,36 @@ export async function from3MFViaHost(
   requireHostFs('lib.from3MF()');
   const { from3MF } = await import('./fromMeshFormats');
   return from3MF(ctx, path, opts);
+}
+
+export async function fromOBJViaHost(
+  ctx: HostPartsCtx,
+  path: string,
+  opts: FromOBJOptions,
+): Promise<Shape> {
+  requireHostFs('lib.fromOBJ()');
+  const { fromOBJ } = await import('./fromMeshFormats');
+  return fromOBJ(ctx, path, opts);
+}
+
+export async function fromPLYViaHost(
+  ctx: HostPartsCtx,
+  path: string,
+  opts: FromPLYOptions,
+): Promise<Shape> {
+  requireHostFs('lib.fromPLY()');
+  const { fromPLY } = await import('./fromMeshFormats');
+  return fromPLY(ctx, path, opts);
+}
+
+export async function fromIGESViaHost(
+  ctx: HostPartsCtx,
+  path: string,
+  opts?: FromIGESOptions,
+): Promise<Shape> {
+  requireHostFs('lib.fromIGES()');
+  const { fromIGES } = await import('./fromMeshFormats');
+  return fromIGES(ctx, path, opts);
 }
 
 export async function meshFromSTLViaHost(

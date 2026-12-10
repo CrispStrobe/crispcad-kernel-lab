@@ -31,6 +31,24 @@ rejects any import of OpenCASCADE: native runs succeed, the same commands on
 - The 27 analytic reference parts (`assets/reference-parts/scorecard.json`) build
   on `smlib-native` within the scorecard tolerances
   (`src/modeling/backends/smlib/nativeLowerer.test.ts`).
+- After merging upstream kernelCAD `develop` at `7c53fcde2` (2026-12-09; 630 upstream commits):
+  all 2402 catalog models, built on `smlib-native` with OpenCASCADE blocked from loading
+  (2026-12-10, commit `5a182bfc1` plus the chain-hoist fix below, same command and harness),
+  **2402 of 2402 (100%)**, 71,110 parts. Upstream added no catalog model; it changed 44
+  `.kcad.ts` models and rewrote 74 as build123d Python, which runs on OpenCASCADE, so the lab
+  keeps those 74 as `.kcad.ts` (see `catalog/AUTHORING.md`). The first pass built 2401: upstream's
+  new load hook on `industrial-plant/electric-chain-hoist` had an outline that crosses itself
+  (the tip edge (-21, 39)-(-13.5, 33) ran through the shank's side at (-15, 34.2)); its tip
+  vertex is now (-18, 33), which leaves the 6 mm open throat the model describes. The 2358
+  models whose source did not change have the volume, area and box of the `4bd3ee9c9` run (volume
+  6.0e-16, area 1.3e-15, box 5.7e-14 mm), so the merge did not change the native lowering. The 44
+  changed models agree with their OCCT builds part by part (`partVolumes.ts`): 40 to 4e-11 in
+  volume and area; the curved parts of the other four (bottling-stand pail and honey gate, the
+  palletizer's robot arm, the storage tank's ladder cage, the rail-sleeper clips) to 1.4e-6 in
+  volume and 2.6e-7 in area; boxes to 1e-12 mm except two parts where OCCT's own box is loose
+  (bottling pail 2 mm, weigh-hopper transition 1 mm). Build time 6.8 h over 4 workers
+  (2.2 h wall, median 1.0 s per model; slowest `fire-rescue/aerial-ladder-fire-engine`, 64 min)
+  at a load average of 5 to 440 from other sessions.
 - All 2402 catalog models, built on `smlib-native` with OpenCASCADE blocked from
   loading (2026-11-27, commit `4bd3ee9c9`, `experiments/kernel-qualification/catalogCoverage.ts`,
   results in `results-catalog-native.json`): **2402 of 2402 (100%)** built without an error,

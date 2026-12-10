@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Andrii Shylenko and kernelCAD contributors
 import * as nodeModule from 'node:module';
+import type * as TS from 'typescript';
 import { lazyTs as ts } from '../../shared/runtime/lazyTypescript';
+import { KernelError } from '../../shared/intent/kernelError';
+import { functionBodySyntaxError } from './browserTranspile';
 
 export interface TranspileResult {
   code: string;
@@ -22,6 +25,10 @@ export function transpileTs(source: string, fileName: string): TranspileResult {
   // ~0.6 s for a large script) is never loaded.
   const stripped = stripTypes(source);
   if (stripped !== undefined) return { code: stripped };
+  // `transpileModule` error-recovers: `return a.model(` comes out as the valid
+  // `return a.model();`, and stray `}}}{{ @@` is dropped. Emitting that would
+  // run (and save) a script the author never wrote, so refuse it first.
+  assertParses(source, fileName);
   const result = ts.transpileModule(source, {
     fileName,
     compilerOptions: {
@@ -64,10 +71,49 @@ function stripTypes(source: string): string | undefined {
   try {
     const out = withoutStripWarning(() => nodeStrip(wrapped, { mode: 'strip' }));
     if (out.length !== wrapped.length) return undefined;
-    return out.slice(WRAP_HEAD.length, WRAP_HEAD.length + source.length);
+    const code = out.slice(WRAP_HEAD.length, WRAP_HEAD.length + source.length);
+    // A stray `}` that closes the wrapper still strips cleanly (#1888); the
+    // slow path reports where it is.
+    return functionBodySyntaxError(code) === undefined ? code : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Throw `cli.script-exception` (`SyntaxError: …`) for the first parse error in
+ * `source`, parsed as a function body like the runtime executes it, so a
+ * top-level `return` / `await` is legal. Positions are in original-file
+ * coordinates (1-based line and column).
+ */
+function assertParses(source: string, fileName: string): void {
+  const wrapped = WRAP_HEAD + source + WRAP_TAIL;
+  const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ES2022, false, ts.ScriptKind.TS);
+  const diagnostics = (sourceFile as unknown as { parseDiagnostics?: readonly TS.DiagnosticWithLocation[] })
+    .parseDiagnostics;
+  const first = diagnostics?.find(d => d.category === ts.DiagnosticCategory.Error);
+  if (first !== undefined) {
+    throwSyntaxError(source, fileName, first.start, ts.flattenDiagnosticMessageText(first.messageText, '\n'));
+  }
+  // `return 1; } function f() {` parses, because its `}` closes the wrapper
+  // and the wrapper's own `}` closes `f` (#1888). The wrapper must be the
+  // only top-level statement.
+  if (sourceFile.statements.length > 1) {
+    throwSyntaxError(source, fileName, sourceFile.statements[0].end - 1, "Unexpected '}': it closes the script before the end of the file.");
+  }
+}
+
+function throwSyntaxError(source: string, fileName: string, wrappedStart: number, text: string): never {
+  const offset = Math.min(Math.max(wrappedStart - WRAP_HEAD.length, 0), source.length);
+  const before = source.slice(0, offset).split('\n');
+  const line = before.length;
+  const column = before[before.length - 1].length + 1;
+  throw new KernelError(
+    'cli.script-exception',
+    `SyntaxError: ${text} (${fileName}:${line}:${column})`,
+    undefined,
+    'The script does not parse, so nothing was run. Fix the syntax at that position (an unclosed bracket or parenthesis, or text after the end of the script) and run it again.',
+  );
 }
 
 /** Node flags `stripTypeScriptTypes` as experimental on first use; that

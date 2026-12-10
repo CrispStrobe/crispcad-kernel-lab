@@ -16,6 +16,7 @@ import type { KernelId } from '../../../shared/types/backendTarget';
 import type { PortReportEntry } from '../../../modeling/runtime/tube/portReport';
 import type { CompilerDiagnostic } from '../../../shared/diagnostics/diagnostic';
 import { withNextActions } from '../../../shared/diagnostics/diagnostic';
+import { invalidArgsText } from '../../../shared/intent/invalidArgs';
 import { refuseEnvelope, type EvaluateRefuse } from '../../../shared/diagnostics/refuse';
 import { updateMcpViewer, type McpViewerResult, type McpViewerReview } from '../liveViewer';
 import { clearActiveMcpSession, getActiveMcpSession, setActiveMcpSession } from '../activeSession';
@@ -34,7 +35,7 @@ import {
   type MechanismVerdictSummary,
 } from '../../../modeling/runtime/mechanismVerdict';
 
-import { captureStepState, createStepEvidence, type StepEvidence } from './stepEvidence';
+import { captureStepState, createStepEvidence, stepSnapshotsAvailable, type StepEvidence } from './stepEvidence';
 
 export interface EvaluateScriptInput {
   file?: string;
@@ -191,8 +192,8 @@ async function publishBuiltViewer(model: BuildOutcome['model'], buildSucceeded: 
 export async function evaluateScriptTool(
   input: EvaluateScriptInput,
 ): Promise<EvaluateScriptOutput> {
-  const kernelRejection = rejectUnavailableKernel(input.kernel);
-  if (kernelRejection) return kernelRejection;
+  const rejection = rejectInput(input);
+  if (rejection) return rejection;
   if (input.dryRun) return evaluateDryRun(input);
 
   const before = capturePreviousStep();
@@ -318,17 +319,46 @@ function rejectUnavailableKernel(kernel: unknown): EvaluateScriptOutput | undefi
   }
 }
 
+/** Up-front refusals: an unavailable kernel, or empty inline source. */
+function rejectInput(input: EvaluateScriptInput): EvaluateScriptOutput | undefined {
+  return rejectUnavailableKernel(input.kernel) ?? rejectEmptySource(input);
+}
+
+/** ok:false when inline `code` is empty or whitespace: there is no model to
+ *  evaluate, so the call must not report success (server#979). */
+function rejectEmptySource(input: EvaluateScriptInput): EvaluateScriptOutput | undefined {
+  if (input.file !== undefined || typeof input.code !== 'string' || input.code.trim() !== '') return undefined;
+  const { message, hint } = invalidArgsText({
+    api: 'evaluate_script',
+    path: 'code',
+    gotText: 'an empty script',
+    requires: 'the script source that builds and returns the model (or a `file` path)',
+    example: "evaluate_script({ code: 'return box(10, 10, 10);' })",
+  });
+  const diagnostics = withNextActions([{
+    target: 'export-occt', code: 'feature.invalid-args', severity: 'error', message, hint,
+  }]);
+  return {
+    ok: false,
+    sceneSummary: unavailableSceneSummary(),
+    featureCount: 0,
+    diagnostics,
+    ...refuseEnvelope(false, diagnostics),
+    featureHealth: [],
+  };
+}
+
 type BuildOutcome = Awaited<ReturnType<typeof evaluateAndBuildScript>>;
 
 function capturePreviousStep(): ReturnType<typeof captureStepState> {
   const active = getActiveMcpSession();
   if (!active || active.stepEvidenceSupported === false) return undefined;
-  return captureStepState(active.rootShape ?? active.tailShape);
+  return captureStepState(active.rootShape ?? active.tailShape, { brep: stepSnapshotsAvailable() });
 }
 
 function captureEvaluatedStep(model: BuildOutcome['model'], buildSucceeded: boolean): ReturnType<typeof captureStepState> {
   if (!buildSucceeded || !model || Array.isArray(model.returnValue)) return undefined;
-  return captureStepState(model.rootShape ?? model.tailShape);
+  return captureStepState(model.rootShape ?? model.tailShape, { brep: stepSnapshotsAvailable() });
 }
 
 

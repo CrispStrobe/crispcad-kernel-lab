@@ -61,7 +61,7 @@ The check runs at three layers that share one decision
   `node:fs/promises` (sync, callback, promise and stream forms) is wrapped
   once, and the ESM named exports are re-synced, so
   `import { writeFileSync } from 'node:fs'` is guarded too. Script asset
-  paths (`lib.fromSTEP`, `fromSTL`, `from3MF`, `fromDXF`, `referenceImage`, fonts and
+  paths (`lib.fromSTEP`, `fromSTL`, `from3MF`, `fromOBJ`, `fromPLY`, `fromDXF`, `referenceImage`, fonts and
   textures) are also refused earlier, at the script path resolver, so the
   author gets a clear diagnostic and not a generic "cannot read file".
 
@@ -127,7 +127,7 @@ modes keep working:
 
 | Refused mode | Offline equivalent |
 | --- | --- |
-| `import_step` `url` / `upload` | `content_base64`, or a file in the workspace with `crispcad import-step` |
+| `import_step` `url` / `upload` | `content_base64`, or a STEP/STL/`.sldprt` file in the workspace with `crispcad import-step` (`.sldprt` needs local cadmpeg 0.6.12+) |
 | `fetch_part` / `find_part` `partsBaseUrl`, `fetch_part` `model.url` | The bundled catalog, or `lib.fromSTEP('vendor/part.step')` from the workspace |
 | `trace_from_image` with an `http(s)` image | A workspace path or a `data:` URL |
 | `render_preview` / `crispcad render --base-url`, URL `environment` | The bundled player and HDRI presets |

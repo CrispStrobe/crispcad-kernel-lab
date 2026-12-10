@@ -96,22 +96,24 @@ export interface MountingHoleResult extends KinematicResultBase {
 // ===== checkSweptCollision =====
 
 export interface SweptCollisionOpts {
-  /** Joint or articulated mate name to sweep (the only driven joint; on a
-   *  closed loop the loop solver poses the rest). Omit to walk every
-   *  joint-graph joint and every articulated mate with limits. (v1 accepts
-   *  string only; the type position is widened in a follow-up slice once
-   *  the Query DSL ships — see workstream notes.) */
+  /** Name of a joint or mate that supports a scalar sweep (the loop solver
+   *  poses the rest on a closed loop). Omit to walk supported joints and
+   *  independent articulated mates with declared limits. */
   readonly joint?: string;
-  /** Inclusive [lo, hi, step] in joint-native units (deg or mm). */
+  /** Inclusive [start, end, step] in joint-native units (deg or mm).
+   *  Values must be finite and the nonzero step must run toward end. A range
+   *  may request at most 2000 coarse poses per joint.
+   *  The final sample is end even when the last interval is shorter than the step. */
   readonly range?: readonly [number, number, number];
   /** Explicit pose enumeration that overrides joint/range. */
   readonly samples?: ReadonlyArray<NumericPoses>;
-  /** Interference tolerance in mm^3 (default 0.01). */
+  /** Finite, nonnegative overlap volume cutoff in mm³ (default 0.01). */
   readonly collisionToleranceMm3?: number;
   /** Pairs to skip during interference detection. */
   readonly ignored?: ReadonlySet<string>;
-  /** Bisection rounds where a pair changes state between two samples
-   *  (default 6, i.e. step / 64). 0 reports unrefined stretches. */
+  /** Integer bisection rounds from 0 to 64 where a pair changes state
+   *  between samples (default 6, i.e. interval width / 64).
+   *  0 reports unrefined stretches. */
   readonly refineRounds?: number;
 }
 
@@ -121,15 +123,17 @@ export interface SweptCollisionContact {
   readonly volumeMm3?: number;
 }
 
+/** One measured pose with swept part pairs that intersect. For a joint walk,
+ *  pairs fixed across the walk are left to the static interference check.
+ *  Explicit pose lists retain their measured contacts. */
 export interface SweptCollidingPose {
   readonly pose: NumericPoses;
   readonly contacts: ReadonlyArray<SweptCollisionContact>;
 }
 
 /** One overlap stretch of a pair along a swept joint, in the joint's unit
- *  (deg or mm). Ends between two samples are bisected; the resolution is
- *  the bracket width left after refinement (0 at the first or last sampled
- *  position, one step where a neighbour could not be measured). */
+ *  (deg or mm). Ends between two samples are bisected at the walk's volume
+ *  cutoff; resolution is the remaining bracket width at that threshold. */
 export interface SweptOverlapStretch {
   readonly start: number;
   readonly end: number;
@@ -139,6 +143,16 @@ export interface SweptOverlapStretch {
   readonly startsAtFirstSample: boolean;
   /** The overlap still holds at the last position the walk sampled. */
   readonly endsAtLastSample: boolean;
+  /** No position before `start` measured this pair clear: the positions
+   *  there were unknown up to the walk's first sample or up to another
+   *  overlap, so the overlap may start earlier than `start - startResolution`. */
+  readonly startUnbounded?: true;
+  /** No position after `end` measured this pair clear (for example a
+   *  closed-loop walk stopped there, or unknown poses lead to another
+   *  overlap), so the overlap may continue past `end + endResolution`.
+   *  A stretch on the walk's first or last sample is reported by
+   *  `startsAtFirstSample` / `endsAtLastSample`, not by these flags. */
+  readonly endUnbounded?: true;
 }
 
 /** Every overlap of one part pair along one swept joint. */
@@ -149,7 +163,7 @@ export interface SweptOverlapPair {
   /** Largest overlap volume measured (samples and refinement steps). */
   readonly worstVolumeMm3: number;
   readonly worstPose: NumericPoses;
-  /** Centre of the shared region at the worst pose, world frame (mm). */
+  /** Point on the exact shared region at the worst pose, world frame (mm), when available. */
   readonly witness?: readonly [number, number, number];
   readonly overlapBounds?: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
 }
@@ -168,14 +182,18 @@ export interface SweptWalkReport {
   readonly from: number;
   readonly to: number;
   readonly step: number;
+  /** Volume cutoff used to classify a pair as overlapping (mm³). */
+  readonly collisionToleranceMm3: number;
   readonly samples: number;
   readonly refineRounds: number;
   readonly refinementSamples: number;
-  /** BRep pairs whose relative pose changes along the walk; these are the
-   *  pairs the report covers. Absent when the walk carried no pose keys. */
+  /** Part pairs not assigned to the fixed-pair check. This includes pairs
+   *  with too few or incomplete measurements to establish matching poses,
+   *  so it does not necessarily mean their relative pose changed. Absent
+   *  when the walk carried no pose keys. */
   readonly movingPairs?: number;
-  /** BRep pairs that keep their relative pose at every measured sample.
-   *  They are left to the static interference check. */
+  /** Structurally rigid pairs with unchanged relative pose at all coarse and
+   *  refined positions and no exact-check failure, left to the static check. */
   readonly fixedPairs?: number;
   readonly overlaps: ReadonlyArray<SweptOverlapPair>;
   readonly unknown: ReadonlyArray<SweptUnknownPose>;
@@ -183,7 +201,9 @@ export interface SweptWalkReport {
 }
 
 export interface SweptCollisionResult extends KinematicResultBase {
+  /** Coarse overlap poses and the worst measured pose for each refinement-only pair. */
   readonly collidingPoses: ReadonlyArray<SweptCollidingPose>;
+  /** Number of coarse or explicit samples processed. */
   readonly posesSampled: number;
   /** One overlap report per single-joint walk (absent for explicit samples). */
   readonly walks?: ReadonlyArray<SweptWalkReport>;

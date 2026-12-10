@@ -24,12 +24,14 @@ import type { CompilerDiagnostic } from '../../../shared/diagnostics/diagnostic'
 import { kernelErrorToDiagnostic } from '../../script-runtime/kernelErrorToDiagnostic';
 import { invalidArgsText } from '../../../shared/intent/invalidArgs';
 import type { BuiltModel } from '../../../modeling/buildModel';
+import type { Assembly } from '../../../modeling/capture/assembly';
+import type { FabProcess } from '../../../shared/fab';
 import type { ResolvedPart } from '../../../modeling/runtime/dfm/runDfmChecks';
 import type { CncSettings } from '../../../modeling/runtime/dfm/cncCheck';
 import { FDM_DEFAULTS, type DfmFdmMetadata } from '../../../shared/intent/dfmSpecRecord';
 import { findDfmSpec, resolveParts } from '../../../modeling/runtime/dfm/runDfmChecks';
 import {
-  checkFdmPrintability, FDM_FEATURE_DIAMETER_TOLERANCE_MM, type FdmPartReport,
+  checkFdmPrintability, fdmMinimumWallMm, FDM_FEATURE_DIAMETER_TOLERANCE_MM, type FdmPartReport,
 } from '../../../modeling/runtime/dfm/fdmCheck';
 import {
   axisVector, checkCncMachinability, CNC_CORNER_RADIUS_TOLERANCE_MM,
@@ -86,7 +88,7 @@ export interface DfmReviewInput {
   pull_direction?: string;
   /** Injection molding: minimum draft, degrees (default 1). */
   min_draft_deg?: number;
-  /** Injection molding: minimum wall, mm (default 1, MOULDING_DEFAULTS). */
+  /** Minimum wall, mm. FDM: max(value, 2 × nozzle); injection molding: default 1. */
   min_wall_mm?: number;
   /** Injection molding: maximum wall, mm (default 4). */
   max_wall_mm?: number;
@@ -110,6 +112,8 @@ export interface DfmReviewOutput {
   sheetMetal?: { part: string; result: SheetMetalPartReport }[];
   /** Injection-molding reports (the dfmSpec moulding engine's report; part-local coordinates, with optional `@kc` face refs). */
   injectionMolding?: { part: string; result: MouldingPartReport }[];
+  /** Parts declared `assembly.part(..., { process: 'purchased' })`: bought, not made, so not reviewed. */
+  skippedPurchased?: string[];
   diagnostics: CompilerDiagnostic[];
   error?: string;
 }
@@ -224,6 +228,38 @@ function parseOptions(input: DfmReviewInput): ReviewOptions | DfmReviewOutput {
   };
 }
 
+function defaultProcessesForPart(process: FabProcess | undefined): DfmProcess[] {
+  switch (process) {
+    case '3d-print': return ['fdm'];
+    case 'cnc': return ['cnc'];
+    case 'sheet-cut': return ['sheet-metal'];
+    default: return ['fdm', 'cnc'];
+  }
+}
+
+function resolvePartProcesses(
+  model: BuiltModel,
+  scene: { assemblyName: string } | undefined,
+  parts: ResolvedPart[],
+  inputProcesses: DfmProcess[] | undefined,
+): { processesForPart: (part: ResolvedPart) => DfmProcess[]; reviewedProcesses: DfmProcess[]; purchased: Set<string> } {
+  const assembly = scene === undefined
+    ? undefined
+    : (model.session.assemblies.get(scene.assemblyName) as Assembly | undefined);
+  const declaredProcesses = new Map(assembly?.__parts().map(part => [part.name, part.process] as const) ?? []);
+  // A part declared `process: 'purchased'` is bought, not made: no process review applies.
+  const purchased = new Set([...declaredProcesses].filter(([, p]) => p === 'purchased').map(([name]) => name));
+  const processesForPart = (part: ResolvedPart): DfmProcess[] => {
+    const declared = declaredProcesses.get(part.name);
+    if (declared === 'purchased') return [];
+    return inputProcesses ?? defaultProcessesForPart(declared);
+  };
+  const reviewedProcesses =
+    inputProcesses ??
+    PROCESSES.filter(process => parts.some(part => processesForPart(part).includes(process)));
+  return { processesForPart, reviewedProcesses, purchased };
+}
+
 function sheetSettingsFor(input: DfmReviewInput): SheetMetalSettings {
   const d = SHEET_METAL_DEFAULTS;
   return {
@@ -254,6 +290,7 @@ function fdmSettingsFor(model: BuiltModel, input: DfmReviewInput, buildDirection
   return {
     buildDirection: buildDirection ?? base.buildDirection,
     nozzleMm: input.nozzle_mm ?? base.nozzleMm,
+    ...(input.min_wall_mm !== undefined ? { minWallMm: input.min_wall_mm } : {}),
     maxOverhangDeg: input.max_overhang_deg ?? base.maxOverhangDeg,
     maxBridgeMm: input.max_bridge_mm ?? base.maxBridgeMm,
     printer: input.printer ?? base.printer,
@@ -387,13 +424,18 @@ export async function dfmReviewTool(input: DfmReviewInput): Promise<DfmReviewOut
   if (model === undefined || evaluation.exitCode !== 0) {
     return { ok: false, processes, checks: [], diagnostics: evaluation.diagnostics };
   }
-  const { parts } = resolveParts(model);
+  const { scene, parts } = resolveParts(model);
   if (parts.length === 0) return invalid('code', '(no solid)', 'a script that returns a solid or an assembly');
 
-  const fdmSettings = fdmSettingsFor(model, input, opts.buildDirection);
-  const reviews: { part: string; review: PartReview }[] = [];
-  const settings = { fdm: fdmSettings, mould: mouldSettingsFor(model, input, opts.pullDirection) };
-  for (const part of parts) reviews.push({ part: part.name, review: await reviewPart(part, opts, settings, model) });
+  const { processesForPart, reviewedProcesses, purchased } = resolvePartProcesses(model, scene, parts, input.processes);
+  const skippedPurchased = parts.filter(part => purchased.has(part.name)).map(part => part.name);
+
+  const settings = {
+    fdm: fdmSettingsFor(model, input, opts.buildDirection),
+    mould: mouldSettingsFor(model, input, opts.pullDirection),
+  };
+  const reviewed = parts.filter(part => !purchased.has(part.name));
+  const reviews = await reviewEachPart(reviewed, part => ({ ...opts, processes: processesForPart(part) }), settings, model);
   const checks = reviews.flatMap(r => r.review.checks);
   const fdm = perPart(reviews, r => r.fdm);
   const cnc = perPart(reviews, r => r.cnc);
@@ -407,14 +449,28 @@ export async function dfmReviewTool(input: DfmReviewInput): Promise<DfmReviewOut
     ok: !analysisFailed,
     verdict: hasFailure ? 'fail' : incomplete ? 'not-checked' : 'pass',
     ...(analysisFailed ? { error: 'Part of the analysis failed; see the *.analysis checks and diagnostics.' } : {}),
-    processes,
+    processes: reviewedProcesses,
     checks,
     ...(fdm.length > 0 ? { fdm } : {}),
     ...(cnc.length > 0 ? { cnc } : {}),
     ...(sheetMetal.length > 0 ? { sheetMetal } : {}),
     ...(injectionMolding.length > 0 ? { injectionMolding } : {}),
+    ...(skippedPurchased.length > 0 ? { skippedPurchased } : {}),
     diagnostics: [...evaluation.diagnostics, ...reviews.flatMap(r => r.review.diagnostics)],
   };
+}
+
+async function reviewEachPart(
+  parts: readonly ResolvedPart[],
+  optionsFor: (part: ResolvedPart) => ReviewOptions,
+  settings: { fdm: DfmFdmMetadata; mould: DfmMouldingMetadata },
+  model: BuiltModel,
+): Promise<{ part: string; review: PartReview }[]> {
+  const reviews: { part: string; review: PartReview }[] = [];
+  for (const part of parts) {
+    reviews.push({ part: part.name, review: await reviewPart(part, optionsFor(part), settings, model) });
+  }
+  return reviews;
 }
 
 function perPart<T>(reviews: { part: string; review: PartReview }[], pick: (r: PartReview) => T | undefined): { part: string; result: T }[] {
@@ -459,15 +515,16 @@ function overhangChecks(c: CheckFn, rep: FdmPartReport): DfmReviewCheck[] {
 }
 
 function featureChecks(c: CheckFn, rep: FdmPartReport): DfmReviewCheck[] {
-  const minWall = 2 * rep.settings.nozzleMm;
+  const minWall = fdmMinimumWallMm(rep.settings);
+  const wallRequirement = minWall > 2 * rep.settings.nozzleMm ? 'the declared minimum' : '2 × nozzle';
   const holes = rep.smallFeatures.filter(f => f.kind === 'hole');
   const pins = rep.smallFeatures.filter(f => f.kind === 'pin');
   const smallest = Math.min(...holes.map(h => h.diameterMm));
   const smallestPin = Math.min(...pins.map(pin => pin.diameterMm));
   const wallCheck = rep.walls.violations.length > 0
-    ? c('fdm.min-wall', 'fail', `Walls as thin as ${r2(rep.walls.thinnestMm)} mm, below 2 × nozzle (${r2(minWall)} mm).`, rep.walls.thinnestMm, minWall, { unit: 'mm', op: '>=' })
+    ? c('fdm.min-wall', 'fail', `Walls as thin as ${r2(rep.walls.thinnestMm)} mm, below ${wallRequirement} (${r2(minWall)} mm).`, rep.walls.thinnestMm, minWall, { unit: 'mm', op: '>=' })
     : Number.isFinite(rep.walls.thinnestMm)
-      ? c('fdm.min-wall', 'pass', `Walls are at least 2 × nozzle (${r2(minWall)} mm).`, rep.walls.thinnestMm, minWall, { unit: 'mm', op: '>=' })
+      ? c('fdm.min-wall', 'pass', `Walls are at least ${wallRequirement} (${r2(minWall)} mm).`, rep.walls.thinnestMm, minWall, { unit: 'mm', op: '>=' })
       : c('fdm.min-wall', 'not-checked', 'Wall thickness was not measured (no inward wall ray hit the far side).');
   return [
     wallCheck,

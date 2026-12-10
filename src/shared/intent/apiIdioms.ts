@@ -34,6 +34,13 @@ export const API_IDIOMS: readonly ApiIdiom[] = [
     entries: ['path', 'extrude', 'cutout', 'hole', 'holes', 'rotateX'],
   },
   {
+    id: 'pad',
+    aliases: ['pad', 'boss', 'raised pad', 'extrude join', 'join extrude', 'add material to a face'],
+    use: "Shape.pad(profile, { face, depth | upToFace }) is the additive counterpart of cutout: the closed profile starts on the selected face, grows OUTWARD along its normal, and fuses into the body. Use it for bosses, pads, lugs and keyed plates instead of building a prism and unioning it by hand. Profile coordinates use the same face frame as cutout/hole (mm from the face centre), and depth must be positive.",
+    example: "plate.pad(path().circle(0, 0, 6), { face: 'top', depth: 8 })",
+    entries: ['pad', 'path', 'circle', 'cutout'],
+  },
+  {
     id: 'string-selectors',
     aliases: ['selector', 'selectors', 'string selector', 'face selector', 'edge selector'],
     use: "Selection is by query object, not by selector string. Faces: a canonical name ('top', 'bottom', 'front', 'back', 'left', 'right') or a FaceQuery: { byNormal: 'Z', extreme: 'Z' } is the highest upward-facing face, { atZ: 10 } the face at that height. Edges: selectEdges(body, { parallel: 'Z' }) are the vertical edges, { atZ: h } the edges at a height, { perpendicular: 'Z' } the horizontal ones, { ofCurveType: 'CIRCLE' } the round ones; select(edges).sortBy('Z').last is the topmost.",
@@ -57,7 +64,7 @@ export const API_IDIOMS: readonly ApiIdiom[] = [
   {
     id: 'shell',
     aliases: ['shell', 'hollow', 'thicken wall', 'open face'],
-    use: "shell(thickness, { face }) hollows the body inward with a POSITIVE wall thickness and leaves the named face open: box(30, 30, 20).shell(2, { face: 'top' }). Use { closed: true } instead of { face } to keep every face and leave a sealed internal cavity.",
+    use: "shell(thickness, { face }) hollows the body inward with a POSITIVE wall thickness and leaves the named face open: box(30, 30, 20).shell(2, { face: 'top' }). Use { closed: true } instead of { face } to keep every face and leave a sealed internal cavity. Add direction: 'outward' to keep the body as the cavity and grow the wall outside it.",
     example: "box(30, 30, 20).shell(2, { face: 'top' })",
     entries: ['shell'],
   },
@@ -71,7 +78,7 @@ export const API_IDIOMS: readonly ApiIdiom[] = [
   {
     id: 'point-arrays',
     aliases: ['pushpoints', 'rarray', 'polararray', 'grid points', 'hole pattern', 'bolt circle', 'array of holes', 'distribute'],
-    use: 'Compute the positions in plain JS and pass them as positions: [{ u, v }, ...] to one holes() call (a rectangular array is two nested maps; a bolt circle is Math.cos / Math.sin of the angle). Repeated bodies use patternLinear({ count, direction, spacing }), patternGrid({ x, y }) and patternCircular({ count, axis: [0, 0, 1] }).',
+    use: 'Compute the positions in plain JS and pass them as positions: [{ u, v }, ...] to one holes() call (a rectangular array is two nested maps; a bolt circle is Math.cos / Math.sin of the angle). Repeated bodies use patternLinear({ count, direction, spacing }), patternGrid({ x, y }) and patternCircular({ count, axis: [0, 0, 1], pivot: [cx, cy, cz] }) (pivot is a point on the axis line; omit it to rotate about the world origin).',
     example: "plate.holes('top', { positions: [0, 90, 180, 270].map((a) => ({ u: 20 * Math.cos(a * Math.PI / 180), v: 20 * Math.sin(a * Math.PI / 180) })), diameter: 4, depth: 'through' })",
     entries: ['holes', 'patternLinear', 'patternGrid', 'patternCircular'],
   },

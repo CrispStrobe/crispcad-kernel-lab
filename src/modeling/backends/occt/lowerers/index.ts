@@ -15,6 +15,7 @@ import { lowerCurve3d, lowerEmbossText, lowerProjectCurve, lowerVariableSweep } 
 import { lowerChamfer, lowerFillet } from './edgeFeatures';
 import { lowerFilletIntersection } from './filletIntersection';
 import { lowerCutout, lowerHole, lowerHoles } from './holes';
+import { lowerPad } from './pad';
 import { lowerImported, lowerSdfMaterialize } from './imported';
 import { lowerLattice } from './lattice';
 import { lowerLoft } from './loft';
@@ -22,6 +23,7 @@ import { lowerMirror, lowerPattern } from './mirrorPattern';
 import { lowerBox, lowerCylinder, lowerSphere } from './primitives';
 import { lowerRevolve } from './revolve';
 import { lowerSheetMetal, lowerSheetMetalBend } from './sheetMetal';
+import { lowerSheetMetalBead } from '../sheetMetalBeadLowerer';
 import { lowerDraft, lowerShell } from './shellDraft';
 import { lowerMoveFaces, lowerOffsetFaces } from './faceEdit';
 import { lowerExtrude, lowerSketch } from './sketchExtrude';
@@ -74,12 +76,14 @@ export const LOWERERS: Partial<Record<FeatureKind, KindLowerer>> = {
   hole: lowerHole,
   holes: lowerHoles,
   cutout: lowerCutout,
+  pad: lowerPad,
   // symmetry and instancing
   mirror: lowerMirror,
   pattern: lowerPattern,
   // sheet metal
   sheetMetal: lowerSheetMetal,
   sheetMetalBend: lowerSheetMetalBend,
+  sheetMetalBead: lowerSheetMetalBead,
   // assemblies
   assemblyPart: lowerAssemblyPart,
   assemblyJoint: lowerAssemblyJoint,

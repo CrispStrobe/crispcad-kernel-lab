@@ -84,6 +84,45 @@ rib(base: Shape, centerline: [number, number][], opts: {
 const plate = box(40, 30, 10);
 return rib(plate, [[5, 15], [35, 15]], { thickness: 2, height: 20, startZ: 9.9 });
 
+// Structural weldment primitives: standard profiles, auto-trimmed frames with
+// cut lists, and 3D corner gusset plates.
+// Profiles:
+//   { kind: 'square-tube', size, wall }
+//   { kind: 'rect-tube', width, height, wall }
+//   { kind: 'round-tube', outerDiameter, wall }
+//   { kind: 'angle', legA, legB, thickness }
+//   { kind: 'c-channel', width, height, thickness }
+//   { kind: 'flat-bar', width, thickness }
+structuralMember(from: [number, number, number], to: [number, number, number], opts: {
+  profile: StructuralProfile;
+  up?: [number, number, number];
+  startTrimPlane?: { point: [number, number, number]; normal: [number, number, number] };
+  endTrimPlane?: { point: [number, number, number]; normal: [number, number, number] };
+  extendStart?: number;
+  extendEnd?: number;
+}): Shape;
+
+weldmentFrame(members: {
+  from: [number, number, number];
+  to: [number, number, number];
+  profile: StructuralProfile;
+  up?: [number, number, number];
+  trim?: 'miter' | 'butt' | 'none';
+  label?: string;
+}[], opts?: {
+  cornerTrim?: 'miter' | 'butt' | 'none';
+  fuse?: boolean;
+}): { members: Shape[]; cutList: WeldmentCutItem[]; combined: Shape };
+
+gusset(corner: [number, number, number], dirA: [number, number, number], dirB: [number, number, number], opts: {
+  legA: number;
+  legB: number;
+  thickness: number;
+  cornerRelief?: number;
+  tipChamfer?: number;
+  offset?: number;
+}): Shape;
+
 // Path builder — chain moveTo / lineTo / arcs / .close() to get a Sketch. For
 // revolved geometry (washers, donut bodies, mug profiles, etc.) build a profile
 // via path() and call .revolve() on the resulting Sketch.
@@ -169,9 +208,15 @@ select<T>(items: Iterable<T>): ShapeList<T>;
 
 // STEP — the default for vendor catalog components.
 // Length units (mm, inch, metre) come back in millimetres.
-// SolidWorks .sldprt/.sldasm are refused. Save as STEP AP214 or AP242 with
-// solid bodies. opts.solid picks one body (zero-based) from a multi-body file.
+// SolidWorks .sldprt uses the native CAD path below; .sldasm and other
+// native formats are refused. opts.solid picks one body (zero-based) from a
+// multi-body file.
 lib.fromSTEP(path: string, opts?: { solid?: number }): Promise<Shape>;
+
+// Native SolidWorks part — local cadmpeg 0.6.12+ converts to STEP, then the
+// ordinary exact B-rep reader validates the result. Geometry only: no source
+// feature history, PMI or assembly relations. No mesh fallback.
+lib.fromNativeCAD(path: string, opts?: { solid?: number }): Promise<Shape>;
 
 // Native BREP — lossless (exact analytic surfaces and full topology, no
 // schema translation, no tessellation). Every downstream op is valid on the
@@ -187,6 +232,9 @@ lib.fromBREP(path: string): Promise<Shape>;
 // fromSTEP/fromBREP whenever the source is available.
 // A non-watertight mesh is REFUSED by default rather than silently returned as
 // an open shell whose volume and booleans would be meaningless.
+// Separate closed bodies import as a compound of solids. A sealed void (an
+// inward-facing shell inside an outward-facing one) stays a void of that solid,
+// so a cut through a hollow part removes wall material only.
 lib.fromSTL(path: string, opts?: {
   tolerance?: number;     // vertex-merge distance, mm (default 1e-6); raise for
                           // third-party meshes with non-bit-identical vertices
@@ -197,23 +245,63 @@ lib.fromSTL(path: string, opts?: {
 // Core 3MF triangle mesh objects, including nested component instances made
 // from mesh leaves — imported as separate validated faceted B-rep solids.
 // Applies standard component/build-item transforms and converts the declared
-// model unit to mm. Faces remain planar facets; analytic surfaces and feature
-// history are not present. Required extensions, non-mesh resources,
-// multi-shell objects, open meshes and non-manifold meshes are refused.
+// model unit to mm. Production-extension (p:path) components in other model
+// parts, as Bambu Studio and OrcaSlicer projects write them, are resolved.
+// Faces remain planar facets; analytic surfaces and feature history are not
+// present. Other required extensions, non-mesh resources, open meshes and
+// non-manifold meshes are refused. Inward-facing shells may be retained as
+// sealed voids when strict bounds nesting and a point-in-shell test identify
+// an outward host and the resulting B-rep passes OCCT validity checks.
+// Shell-to-shell triangle intersections are not separately tested. Touching
+// or overlapping outer bounds and nested void bounds are refused.
 lib.from3MF(path: string, opts?: {
   tolerance?: number;     // vertex-merge distance, mm (default 1e-6)
   maxTriangles?: number;  // import cost cap (default 200000)
 }): Promise<Shape>;
 
-// ASCII DXF 2D profiles — returns Sketch[] ordered by descending enclosed
+// Wavefront OBJ polygon mesh -> validated faceted B-rep solids. OBJ has no
+// unit: coordinates are read as mm (scale the result for other units).
+// Polygon faces are ear-clipped in their own plane, so a non-convex n-gon
+// cap keeps its shape; non-planar and self-intersecting polygons are refused.
+// vt / vn / o / g / s / usemtl / mtllib are ignored. Point, line and
+// free-form curve or surface statements are refused. Open, non-manifold and
+// inward-facing meshes are refused; separate shells and sealed voids follow
+// the from3MF rules. metadata.triangleCount counts triangles after
+// triangulation; metadata.faceCount counts the file's polygon faces.
+lib.fromOBJ(path: string, opts?: {
+  tolerance?: number;     // vertex-merge distance, mm (default 1e-6)
+  maxTriangles?: number;  // triangles after triangulation (default 200000)
+  allowOpen?: boolean;    // sew a mesh with boundary edges into an open shell (isSolid false)
+}): Promise<Shape>;
+
+// ASCII or binary (little- or big-endian) PLY polygon mesh -> validated faceted B-rep
+// solids. PLY has no standard length unit here; coordinates are read as mm.
+// Planar simple polygons are ear-clipped, including non-convex caps. Scalar
+// vertex/face attributes (colours, normals, material ids) and a face texcoord
+// list with two values per vertex are ignored. Textures are not retained. Other
+// elements, such as Blender loose-edge records, are read and discarded; faces use
+// a vertex_indices or vertex_index list. Non-planar/self-intersecting polygons,
+// open, non-manifold or inward-facing meshes fail.
+// metadata.triangleCount counts triangles after triangulation;
+// metadata.faceCount counts the source polygon faces.
+lib.fromPLY(path: string, opts?: {
+  tolerance?: number;     // vertex-merge tolerance, mm (default 1e-6)
+  maxTriangles?: number;  // triangles after triangulation (default 200000)
+  allowOpen?: boolean;    // sew a mesh with boundary edges into an open shell (isSolid false)
+}): Promise<Shape>;
+
+// ASCII or binary DXF 2D profiles — returns Sketch[] ordered by descending enclosed
 // area so the caller can choose which regions are outlines, holes or parts.
+// Imports model-space profiles and skips paper-space layout entities, including
+// sheet borders and title blocks. Place the desired profile in model space.
 // LINE / ARC / CIRCLE / planar ELLIPSE / LWPOLYLINE / POLYLINE and closed,
 // planar DXF HATCH boundaries (polyline paths, or edge paths of line,
 // circular-arc, elliptic-arc and spline edges) are supported. A multi-path
 // HATCH returns each filled area as one sketch with its inner paths as holes.
-// Pattern styling is ignored; elliptic-arc edges that end off the ellipse
-// axes, fit-point-only spline edges, crossing and out-of-plane hatches are
-// refused.
+// An omitted HATCH spline control-point weight defaults to 1.
+// Partial elliptic HATCH arcs with off-axis endpoints are resolved by
+// boundary closure. Ambiguous arcs, fit-point-only spline edges, crossing
+// and out-of-plane hatches are refused. Pattern styling is ignored.
 // Full ellipses use four exact rational NURBS segments; partial elliptical arcs
 // retain exact rational NURBS geometry and can join other profile edges.
 // Continuous, planar XY SPLINE entities retain their control points, knots and
@@ -227,8 +315,12 @@ lib.from3MF(path: string, opts?: {
 // point, insertion point, rotation and scale; an arc under a non-uniform
 // block scale becomes an exact rational elliptical arc. External-reference
 // blocks fail with a named diagnostic.
-// ARC, CIRCLE, LWPOLYLINE and POLYLINE with extrusion direction (0, 0, -1) are
-// mirrored from their object coordinates into world X; other directions fail.
+// ARC, CIRCLE, LWPOLYLINE, 2D POLYLINE and zero-elevation HATCH with extrusion
+// direction (0, 0, -1) negate object X to obtain world X. Directions off Z fail.
+// Straight 3D POLYLINE vertices must all lie at Z = 0 in model space or in
+// the block definition. A flat INSERT places the block vertices in world XY.
+// Each flat, zero-thickness DXF SOLID is a triangular or quadrilateral
+// profile. The extrusion direction may be +Z or -Z.
 const profiles: Sketch[] = await lib.fromDXF('plate.dxf', { units: 'mm' });
 const [outline, ...holes] = profiles;
 let plate = outline.extrude(3);
@@ -247,7 +339,10 @@ lib.meshFromSTL(path: string): Promise<Shape>;
 // Node transforms are flattened, glTF Y-up becomes CrispCAD Z-up, and each
 // primitive keeps its PBR material, UVs and vertex colours (PCB assemblies
 // keep solder mask, copper, gold pads and component bodies). Units come from
-// asset.extras.kernelcad.units or the raw extent; override with opts.
+// asset.extras.kernelcad.units, else a pre-0.17 kernelCAD export keeps its raw
+// millimetres, else the glTF metre default; override with opts. The decision
+// is recorded on the shape metadata as units, unitScale and unitSource
+// ('option' | 'extras' | 'legacy-kernelcad' | 'gltf-default').
 // No BRep: booleans, volume, face queries and solid export are unavailable.
 lib.meshFromGLB(path: string, opts?: {
   units?: 'auto' | 'mm' | 'm';   // default 'auto'
@@ -404,6 +499,14 @@ Predicates: `clearance`, `distance`, `mass`, `volume`, `bbox`,
 Comparisons: `.gte`, `.lte`, `.eq`, `.between(lo, hi)`, `.in([lo, hi])`,
 `.within(bands | tolerance)`. A selection is a `Shape`, `faces(shape, query?)`,
 `edges(shape, query?)`, or a resolved entity list with `@kc[...]` refs.
+Numeric `.gte`, `.lte` and `.eq` bounds may use a numeric `ParamRef`; the
+current value is resolved for every evaluation and reported in the ledger:
+
+```typescript
+const minGap = param('minGap', 0.5, { min: 0, max: 3 });
+require('pcb-clearance', clearance(pcb, enclosure).gte(minGap));
+```
+
 Call-time external specs use `verify({ requirements: [...] })` and are tagged
 `source: 'external'`; they are never persisted.
 
@@ -559,32 +662,59 @@ shape, not a copy.
 // `face` defaults to the face that selected the edges; it must border every edge.
 .chamfer(distance, edges, { distance2?: number, angleDeg?: number, face?: FaceSelector }): Shape
 
+// Additive sketch-driven extrude — the counterpart of .cutout(). The closed
+// profile starts on a PLANAR `face` and grows OUTWARD along its normal, then
+// fuses into the body. A curved entry face is refused. End with a positive `depth` in mm or `upToFace` (a planar body face
+// ahead of the entry face). Profile coordinates use the same face frame as
+// cutout/hole (mm from the face centre). One valid solid with more volume than
+// the base is required; a detached or unchanged result fails.
+.pad(profile: PathBuilder | Sketch, opts: { face: FaceSelector | string; depth?: number; upToFace?: FaceRef }): Shape
+//   boss: plate.pad(path().circle(0, 0, 6), { face: 'top', depth: 8 })
+
 // Face features:
 .shell(thickness: number, opts: { face?: FaceSelector | FaceSelector[]; closed?: true }): Shape  // name faces to open them
 // Open several faces in one shell: a sleeve open at both ends.
 .shell(thickness: number, { face: ['top', 'bottom'] }): Shape  // e.g. { face: ['top', 'bottom'] }
 // Sealed hollow body: keep every face and leave an internal cavity.
 .shell(thickness: number, { closed: true }): Shape  // e.g. box(40, 30, 20).shell(2, { closed: true })
+// Outward wall: the body stays as the cavity and each face moves out by the
+// wall (sharp edges stay sharp). Needs `face`; refused with `closed`.
+.shell(thickness: number, { face, direction: 'outward' }): Shape  // e.g. box(40, 30, 20).shell(2, { face: 'top', direction: 'outward' })
 // Direct face edit. Positive distance / an outward vector grows the solid.
-// OCCT only slides a planar face along its normal and rejects anything else
-// by name (`feature.face-edit.rejected`). A FaceQuery is a SET selector:
+// A planar face slides along its normal. A FULL 360° cylindrical face changes
+// radius: on a bore the wall normal points at the axis, so +1 mm narrows a
+// 10 mm bore to 8 mm; on a boss it grows a 20 mm boss to 22 mm. Partial
+// cylinders, cones, spheres and free-form faces are refused by name
+// (`feature.face-edit.rejected`). A FaceQuery is a SET selector:
 // every face it matches moves (`{ byNormal: 'X' }` moves all +X-facing walls;
-// `near` still means the one closest face). When a multi-face selection
-// contains a face that cannot slide, the others move and the refused face is
-// reported as `feature.face-edit.skipped` (warn); a one-face selection fails
-// closed. A slide into a pocket may expose tangent fillet strips, which is a
-// valid result; a step on an outer face is refused. `kernel: 'smlib'` uses the
-// guarded native Part.offsetFaces / Part.moveFaces.
+// `near` still means the one closest face). Select one cylindrical face per
+// call. When a multi-face selection contains a face that cannot slide, the
+// others move and the refused face is reported as `feature.face-edit.skipped`
+// (warn); a one-face selection fails closed. A slide into a pocket may expose
+// tangent fillet strips, which is a valid result; a step on an outer face is
+// refused. `kernel: 'smlib'` uses the guarded native Part.offsetFaces /
+// Part.moveFaces and stays planar.
 .offsetFaces(faces: FaceSelector | string | Array<FaceSelector | string>, distance: Editable<number>): Shape
 .moveFaces(faces: FaceSelector | string | Array<FaceSelector | string>, by: [Editable<number>, Editable<number>, Editable<number>]): Shape
 //   box(40, 30, 10).offsetFaces('top', 2)
 //   plate.offsetFaces({ byNormal: 'X', ofSurfaceType: 'PLANE' }, 6)  // every +X planar wall
+//   bore.offsetFaces({ ofSurfaceType: 'CYLINDER' }, 1)              // Ø10 bore -> Ø8
 //   box(40, 30, 10).moveFaces(kc.q.face(kc.q.createdBy(plateId)), [0, 0, -1])
 // Draft — taper faces for mold release (Slice E). angleDeg: 0–90.
-// neutralPlane defaults to the selected face; pullDir defaults to face normal.
+// face accepts one selector or an array; every selected face shares one pull
+// direction and one neutral plane, so the result matches tapering them in turn.
+// neutralPlane names the PLANAR face where the drafted faces keep their original
+// position: a canonical face name or a face label. It is honored exactly there
+// (box(40, 30, 20).draft(10, { face: 'front', neutralPlane: 'top' }) keeps the
+// top edge fixed); omit it to derive the plane at the body extent opposite the
+// pull direction. An unknown or non-planar neutralPlane fails with
+// feature.invalid-args; a plane parallel to the drafted face fails with
+// feature.draft.failed. pullDir defaults to the direction derived from the
+// first selected face.
 // Any key other than face, neutralPlane and pullDir throws feature.invalid-args
 // (e.g. pullDirection is not pullDir).
-.draft(angleDeg: Editable<number>, opts: { face: FaceSelector | string; neutralPlane?: string; pullDir?: [number, number, number] }): Shape
+.draft(angleDeg: Editable<number>, opts: { face: FaceSelector | string | (FaceSelector | string)[]; neutralPlane?: string; pullDir?: [number, number, number] }): Shape
+//   box(40, 30, 20).draft(2, { face: ['front', 'back', 'left', 'right'], neutralPlane: 'bottom', pullDir: [0, 0, 1] })
 
 // Lattice infill (TPMS) — LAST step of a body chain; the result is a mesh solid.
 // type: 'gyroid' | 'schwarzP' | 'diamond' | 'neovius' (default gyroid);
@@ -602,14 +732,15 @@ shape, not a copy.
 // Symmetry operations:
 // Pure reflection across a cardinal plane (no union — volume unchanged, handedness flipped):
 .reflect(plane: 'xy' | 'xz' | 'yz' | { plane: 'xy' | 'xz' | 'yz'; offset: number }): Shape
-// Boolean union of the source and its reflection — produces a symmetric part:
-.mirror(plane: 'xy' | 'xz' | 'yz' | { plane: 'xy' | 'xz' | 'yz'; offset: number }): Shape
-// mirror and reflect reject any plane-object key other than plane and offset.
+// Boolean union of the source and its reflection — produces a symmetric part.
+// The vector form uses a point on the plane and a finite, non-zero normal:
+.mirror(plane: 'xy' | 'xz' | 'yz' | { plane: 'xy' | 'xz' | 'yz'; offset: number } | { origin: [number, number, number]; normal: [number, number, number] }): Shape
+// mirror rejects unknown keys in either plane-object form; reflect stays cardinal-only.
 
 // Mechanical patterns:
 .patternLinear({ count, direction, spacing }: { count: number; direction: [number, number, number]; spacing: number }): Shape
 .patternGrid({ x, y }: { x: { count: number; direction: [number, number, number]; spacing: number }; y: { count: number; direction: [number, number, number]; spacing: number } }): Shape
-.patternCircular({ count, axis, angleDeg? }: { count: number; axis: [number, number, number] | 'X' | 'Y' | 'Z' | '-X' | '-Y' | '-Z'; angleDeg?: number }): Shape  // copies rotate about the world ORIGIN: build the source at its radius first, e.g. peg.translate(20, 0, 0).patternCircular({ count: 6, axis: 'Z' })
+.patternCircular({ count, axis, angleDeg?, pivot? }: { count: number; axis: [number, number, number] | 'X' | 'Y' | 'Z' | '-X' | '-Y' | '-Z'; angleDeg?: number; pivot?: [number, number, number] }): Shape  // copies rotate about the axis LINE: pivot is a point on it in world mm, e.g. flange.bolt.patternCircular({ count: 6, axis: 'Z', pivot: [40, 25, 0] }). Omit pivot to rotate about the world ORIGIN: build the source at its radius first, e.g. peg.translate(20, 0, 0).patternCircular({ count: 6, axis: 'Z' })
 
 // Apply an SE(3) Transform (returned by SolvedKinematics.transform()) to a shape.
 // Decomposes to translate + rotate via the existing transform pipes; no rebake.
@@ -684,6 +815,8 @@ A `Sketch` is produced by `path()...close()`. All Sketch methods return a `Shape
 .revolve(opts?: { angleDeg?: Editable<number>; faceLabels?: Record<string, CanonicalFace | FaceQuery>; symmetric?: boolean }): Shape
 
 // Sweep this profile along a 3D rail.
+// For polyline and smooth spines, a single connected section can have enclosed
+// openings. For a hollow elbow, await outer.subtract(bore) before sweeping.
 // spine: 'polyline' (default) keeps real corners — pipe runs, L-bends;
 //   transitionMode ('right' | 'transformed' | 'round') picks how those corners are bridged.
 // spine: 'smooth' builds ONE B-spline spine through the rail points and places the
@@ -701,9 +834,16 @@ A `Sketch` is produced by `path()...close()`. All Sketch methods return a `Shape
 // section: 'transverse' (spine 'helix' only): the profile is the cross-section
 //   PERPENDICULAR to the axis, sketch origin on the axis — a twisted extrusion that
 //   turns once per pitch (how threadedRod builds a whole rod without a boolean).
-// Any key other than frenet, transitionMode, spine, section and faceLabels throws
-// feature.invalid-args (e.g. transition: 'round' is not transitionMode).
-.sweep(rail: [number, number, number][], opts?: { frenet?: boolean; transitionMode?: 'right' | 'transformed' | 'round'; spine?: 'polyline' | 'smooth' | 'helix'; section?: 'axial' | 'transverse' }): Shape
+// bendRadius (mm; number or ParamRef) replaces every interior polyline corner
+//   with a tangent arc of this centreline radius before the sweep. The exact
+//   line-and-arc spine sews a curved profile into one valid solid and matches the
+//   analytic bent-centreline volume — the supported circular pipe elbow, where
+//   transitionMode 'round' leaves a circular profile unsewn. Requires the default
+//   spine 'polyline' and transitionMode 'right'; a leg too short for its tangent
+//   arcs throws feature.invalid-args naming the leg.
+// Any key other than frenet, transitionMode, spine, section, faceLabels and
+// bendRadius throws feature.invalid-args (e.g. transition: 'round' is not transitionMode).
+.sweep(rail: [number, number, number][], opts?: { frenet?: boolean; transitionMode?: 'right' | 'transformed' | 'round'; spine?: 'polyline' | 'smooth' | 'helix'; section?: 'axial' | 'transverse'; bendRadius?: Editable<number> }): Shape
 
 // Loft through one or more additional sections to produce a 3D solid.
 // Use for nozzles (round-to-square), wings, fairings, transition pieces,
@@ -726,6 +866,13 @@ A `Sketch` is produced by `path()...close()`. All Sketch methods return a `Shape
   faceLabels?: Record<string, CanonicalFace | FaceQuery>;
   rails?: Curve3D[];
 }): Shape
+
+// Sections may carry holes (one outer loop plus inner loops, as produced by
+// the sketch booleans). The outer loops loft into the wall and each matching
+// hole loop lofts into a through-cutter, so a tapered tube is one feature.
+// Give every section the same loop count; holes are paired by position, not
+// by the reader's raw loop order. Holed sections cannot use startPoint /
+// endPoint, and rail-guided lofts reject holes (loft the wall, then cut).
 
 // Reflect this sketch's path across an axis, returning a new Sketch.
 // 'x' negates y-coords; 'y' negates x-coords; { axis, offset } reflects across a parallel axis.
@@ -800,7 +947,7 @@ const blade = root.loft(tip, {
 });
 ```
 
-**Rail-guided loft limitation.** `opts.rails` currently neither supports section rotation (any non-zero `twistDeg` or `rotationDeg` is rejected with a `feature.invalid-args` lowering error) nor applies `planes[].origin` to NURBS sections — use line/arc section sketches or drop the rails if you need either.
+**Rail-guided loft limitation.** `opts.rails` currently neither supports section rotation (any non-zero `twistDeg` or `rotationDeg` is rejected with a `feature.invalid-args` lowering error) nor applies `planes[].origin` to NURBS sections — use line/arc section sketches or drop the rails if you need either. Rails also reject sections with holes; loft the outer wall first, then cut each bore as its own lofted cutter.
 
 ### PathBuilder methods
 

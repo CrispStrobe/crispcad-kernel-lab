@@ -63,6 +63,7 @@ import {
   escAttr,
   type DrawingAnnotation,
 } from './drawingAnnotations';
+import { zoneGridSvg } from './drawingDimensionSets';
 import { renderSections, type DrawingSectionSpec } from './drawingSections';
 import {
   balloonAndTraceSvg,
@@ -207,6 +208,9 @@ export interface SvgDrawingOptions extends DrawingReviewOptions {
   style?: 'mechanical' | 'architectural';
   /** Floor-plan options for `style: 'architectural'`. */
   plan?: ArchitecturalPlanOptions;
+  /** When true, render an ISO 5457 zone reference border frame (A..D × 1..N)
+   *  and margin sheet-size stamp. Default false (omitted). */
+  zoneGrid?: boolean;
 }
 
 export interface SvgDrawingResult {
@@ -459,84 +463,99 @@ export function renderSvgDrawing(
   if (parts.length === 0) {
     throw new Error('svg-drawing export requires at least one part.');
   }
-  const { explodedParts, assembledCentroids, explodedCentroids, shape, explodedShape } =
+  const { explodedParts, assembledCentroids, explodedCentroids, shape, explodedShape, dispose } =
     resolveDrawingBodies(parts, options);
+  try {
+    const bounds = optimalBoundsOf(shape.wrapped)
+      ?? new OcctBackend(shape as import('replicad').Shape3D).boundingBox();
+    const dims = {
+      w: bounds.max[0] - bounds.min[0],
+      d: bounds.max[1] - bounds.min[1],
+      h: bounds.max[2] - bounds.min[2],
+    };
 
-  const bounds = optimalBoundsOf(shape.wrapped)
-    ?? new OcctBackend(shape as import('replicad').Shape3D).boundingBox();
-  const dims = {
-    w: bounds.max[0] - bounds.min[0],
-    d: bounds.max[1] - bounds.min[1],
-    h: bounds.max[2] - bounds.min[2],
-  };
+    const styled = projectSheetViews(shape, explodedShape, options.hiddenLines !== false, singleView ? [singleView] : VIEW_NAMES);
+    const viewBoxes = {
+      front: styled.front.box,
+      top: styled.top.box,
+      left: styled.left.box,
+      iso: styled.iso.box,
+    };
+    const projection = options.projection ?? 'third';
+    const selection = selectDrawingPage({
+      parts, options, dims, sectionSpecs: options.sections ?? [], shape, styled, viewBoxes,
+      projection, singleView, explodedShape, assembledCentroids, explodedCentroids, explodedParts,
+    });
+    const { pass, page, sheetSize, s, repairEnabled, initialSize, attempts } = selection;
+    const resultScore = selection.score;
+    diagnosticsOut.push(...pass.diagnostics);
+    const { layout } = pass;
+    const effSheet: SheetSpec = page;
+    const sectionsSvg = pass.sectionStage.svg;
+    const usesHatchPattern = pass.sectionStage.usesHatchPattern;
+    const dimBodies = pass.autoStage.dimBodies;
+    const bottomReserve = pass.autoStage.bottomReserve;
+    const generalTolerance = pass.autoStage.generalTolerance;
+    const visibleViews = singleView ? [singleView] : VIEW_NAMES;
+    const sheetPlacement = reviewSheetViewPlacement(layout, effSheet, visibleViews, generalTolerance !== undefined);
+    warnAboutSheetPlacement(sheetPlacement, diagnosticsOut);
+    const report = pass.autoStage.report ?? { placed: 0, overlapped: 0, byKind: {}, datums: [], annotations: [] };
+    report.sheetPlacement = sheetPlacement;
+    if (repairEnabled) report.sheetRepair = { applied: initialSize !== sheetSize, attempts,
+      status: resultScore.total === 0 ? 'clear' : 'issues' };
+    finalizeDrawingReview(report, options, diagnosticsOut);
 
-  const styled = projectSheetViews(shape, explodedShape, options.hiddenLines !== false, singleView ? [singleView] : VIEW_NAMES);
-  const viewBoxes = {
-    front: styled.front.box,
-    top: styled.top.box,
-    left: styled.left.box,
-    iso: styled.iso.box,
-  };
-  const projection = options.projection ?? 'third';
-  const selection = selectDrawingPage({
-    parts, options, dims, sectionSpecs: options.sections ?? [], shape, styled, viewBoxes,
-    projection, singleView, explodedShape, assembledCentroids, explodedCentroids, explodedParts,
-  });
-  const { pass, page, sheetSize, s, repairEnabled, initialSize, attempts } = selection;
-  const resultScore = selection.score;
-  diagnosticsOut.push(...pass.diagnostics);
-  const { layout } = pass;
-  const effSheet: SheetSpec = page;
-  const sectionsSvg = pass.sectionStage.svg;
-  const usesHatchPattern = pass.sectionStage.usesHatchPattern;
-  const dimBodies = pass.autoStage.dimBodies;
-  const bottomReserve = pass.autoStage.bottomReserve;
-  const generalTolerance = pass.autoStage.generalTolerance;
-  const visibleViews = singleView ? [singleView] : VIEW_NAMES;
-  const sheetPlacement = reviewSheetViewPlacement(layout, effSheet, visibleViews, generalTolerance !== undefined);
-  warnAboutSheetPlacement(sheetPlacement, diagnosticsOut);
-  const report = pass.autoStage.report ?? { placed: 0, overlapped: 0, byKind: {}, datums: [], annotations: [] };
-  report.sheetPlacement = sheetPlacement;
-  if (repairEnabled) report.sheetRepair = { applied: initialSize !== sheetSize, attempts,
-    status: resultScore.total === 0 ? 'clear' : 'issues' };
-  finalizeDrawingReview(report, options, diagnosticsOut);
+    const viewGroups = renderViewGroups(styled, layout, bottomReserve, s, explodedShape !== undefined, visibleViews);
 
-  const viewGroups = renderViewGroups(styled, layout, bottomReserve, s, explodedShape !== undefined, visibleViews);
+    const explodeSvg = renderExplodeOverlays({
+      options,
+      assembledCentroids,
+      explodedCentroids,
+      explodedParts,
+      layout,
+      s,
+      effSheet,
+      diagnosticsOut,
+    });
 
-  const explodeSvg = renderExplodeOverlays({
-    options,
-    assembledCentroids,
-    explodedCentroids,
-    explodedParts,
-    layout,
-    s,
-    effSheet,
-    diagnosticsOut,
-  });
+    const rendered = buildSheetSvg({
+      effSheet,
+      usesHatchPattern,
+      viewGroups,
+      dimBodies,
+      sectionsSvg,
+      explodeSvg,
+      generalTolerance,
+      layout,
+      options,
+      explodedShape,
+      diagnosticsOut,
+      report,
+      sheetSize,
+      projection,
+    });
+    report.renderedText = reviewSerializedSheet(rendered.bytes, effSheet, generalTolerance, diagnosticsOut);
+    return rendered;
+  } finally {
+    dispose();
+  }
+}
 
-  const rendered = buildSheetSvg({
-    effSheet,
-    usesHatchPattern,
-    viewGroups,
-    dimBodies,
-    sectionsSvg,
-    explodeSvg,
-    generalTolerance,
-    layout,
-    options,
-    explodedShape,
-    diagnosticsOut,
-    report,
-    sheetSize,
-    projection,
-  });
-  // Inspect the actual serialized SVG sheet using the same XML/Helvetica
-  // text geometry as the SVG-to-vector-PDF path, not an unrendered model.
-  const renderedText = reviewDrawingTextSvg(new TextDecoder().decode(rendered.bytes), {
+/**
+ * Inspect the actual serialized SVG sheet using the same XML/Helvetica text
+ * geometry as the SVG-to-vector-PDF path, not an unrendered model, and record
+ * any placement issues as a warning diagnostic.
+ */
+function reviewSerializedSheet(
+  bytes: Uint8Array,
+  effSheet: SheetSpec,
+  generalTolerance: unknown,
+  diagnosticsOut: CompilerDiagnostic[],
+): ReturnType<typeof reviewDrawingTextSvg> {
+  const renderedText = reviewDrawingTextSvg(new TextDecoder().decode(bytes), {
     w: effSheet.w, h: effSheet.h, margin: effSheet.margin,
     titleBlock: effSheet.titleBlock, generalTolerance: generalTolerance !== undefined,
   });
-  report.renderedText = renderedText;
   if (renderedText.issues.length) {
     const kinds = [...new Set(renderedText.issues.map(i => i.kind))].join(', ');
     diagnosticsOut.push({
@@ -547,7 +566,7 @@ export function renderSvgDrawing(
       details: { issueCount: renderedText.issues.length, checkedText: renderedText.checkedText },
     });
   }
-  return rendered;
+  return renderedText;
 }
 
 /**
@@ -673,7 +692,9 @@ interface AuthoredReportContext {
 
 function reviewedAuthoredAnnotation(a: DrawingAnnotation, id: string, options: SvgDrawingOptions): DrawingAnnotation {
   const o = options.annotationOverrides?.[id];
-  if (o?.text !== undefined && (a.kind === 'datum' || a.kind === 'fcf')) invalidReview(`annotation ${id} has no primary label; edit its datum or tolerance declaration`);
+  if (o?.text !== undefined && (a.kind === 'datum' || a.kind === 'fcf' || a.kind === 'baseline' || a.kind === 'ordinate')) {
+    invalidReview(`annotation ${id} has no single primary label; edit its source annotation or declaration`);
+  }
   return { ...a, ...(o?.text !== undefined ? { text: o.text } : {}), ...(o?.view !== undefined ? { view: o.view } : {}),
     ...(o?.offset !== undefined ? { offset: (a.offset ?? 0) + o.offset } : {}) } as DrawingAnnotation;
 }
@@ -974,6 +995,7 @@ function buildSheetSvg(input: {
     ...(hatchDefs === '' ? [] : [hatchDefs]),
     `<rect x="0" y="0" width="${effSheet.w}" height="${effSheet.h}" fill="#fff"/>`,
     frame,
+    ...(options.zoneGrid === true ? [zoneGridSvg(effSheet, sheetSize)] : []),
     ...viewGroups,
     dimensions,
     ...(sectionsSvg === '' ? [] : [sectionsSvg]),

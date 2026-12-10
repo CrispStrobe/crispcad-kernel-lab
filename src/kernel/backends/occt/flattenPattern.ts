@@ -16,9 +16,19 @@
 // is needed.
 
 import type { FeatureRecord } from '../../../shared/intent/featureRecord';
+import type { SketchCommand } from '../../../shared/capture/sketchCommand';
 import { invalidArgs } from '../../../shared/intent/invalidArgs';
 import { KernelError } from '../../../shared/intent/kernelError';
-import { makeRegion, type Region, type BendLineRecord, type Vec2 } from '../../../shared/intent/region';
+import { outlineFromSketchCommands } from './flatBlankOutline';
+import {
+  makeRegion,
+  type BeadProfile,
+  type BeadSide,
+  type BendLineRecord,
+  type FlatPatternBead,
+  type Region,
+  type Vec2,
+} from '../../../shared/intent/region';
 
 /**
  * Flatten the bent sheet-metal Shape identified by `terminalId` to a Region.
@@ -46,6 +56,8 @@ export function flattenPattern(
   // them back (flatBlankInnerLoops on the `flatBlankRecordId` shape).
   const holes: Vec2[][] = (opts.holes ?? []).map((h) => h.slice());
   const bendLines = buildBendLines(bendRecords);
+  // collectBendRecords already reversed `chain` in place to root-first order.
+  const beads = buildFlatPatternBeads(chain);
 
   // The flat blank length is the sketch's original outline plus, for each
   // bend, an `arcLength` strip whose width replaces the projected bent
@@ -58,7 +70,32 @@ export function flattenPattern(
     outer,
     holes,
     bendLines,
+    ...(beads.length > 0 ? { beads } : {}),
   });
+}
+
+/**
+ * Metadata needed to read inner hole loops off the flat blank solid without
+ * mistaking formed bead seams for holes or losing the top face Z when a top
+ * bead raises the bounding box.
+ */
+export function flatBlankMeta(
+  records: readonly FeatureRecord[],
+  terminalId?: string,
+): { blankId: string; thickness?: number; beads: FlatPatternBead[] } {
+  const { recById, terminal } = resolveFlattenTerminal(records, terminalId);
+  const { root, chain } = walkFlattenLineage(recById, terminal);
+  let blank = chain[chain.length - 1];
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (chain[i].kind === 'sheetMetalBend') break;
+    blank = chain[i];
+  }
+  const rootFirst = [...chain].reverse();
+  return {
+    blankId: blank.id,
+    thickness: evaluatedNumber(root, 'thickness'),
+    beads: buildFlatPatternBeads(rootFirst),
+  };
 }
 
 /**
@@ -137,6 +174,35 @@ function walkFlattenLineage(
   return { root, chain };
 }
 
+/** Collect flat-pattern bead metadata from root-first `sheetMetalBead` records. */
+function buildFlatPatternBeads(rootFirstChain: readonly FeatureRecord[]): FlatPatternBead[] {
+  const out: FlatPatternBead[] = [];
+  for (const rec of rootFirstChain) {
+    if (rec.kind !== 'sheetMetalBead') continue;
+    const fromX = evaluatedNumber(rec, 'fromX');
+    const fromY = evaluatedNumber(rec, 'fromY');
+    const toX = evaluatedNumber(rec, 'toX');
+    const toY = evaluatedNumber(rec, 'toY');
+    const width = evaluatedNumber(rec, 'width');
+    const height = evaluatedNumber(rec, 'height');
+    if (
+      fromX === undefined || fromY === undefined ||
+      toX === undefined || toY === undefined ||
+      width === undefined || height === undefined
+    ) continue;
+    const md = rec.metadata as { profile?: BeadProfile; side?: BeadSide } | undefined;
+    out.push({
+      start: [fromX, fromY],
+      end: [toX, toY],
+      width,
+      height,
+      profile: md?.profile ?? 'round',
+      side: md?.side ?? 'top',
+    });
+  }
+  return out;
+}
+
 /** Reverse to root-first ordering. Any number of bends flattens: every bend
  *  line is recorded in flat-blank coordinates and the fold lowering only
  *  persists a bendRecord when the folded solid passed its volume / closure
@@ -170,7 +236,7 @@ function resolveSketchOutline(
       'invalid-args.flattenPattern.no-sketch — re-run sheetMetal(profile, opts) with a closed path() sketch.',
     );
   }
-  return extractPolylineFromSketch(sketchRec);
+  return extractOutlineFromSketch(sketchRec);
 }
 
 /** A non-positive developed length is not the blank the bend consumed. */
@@ -276,48 +342,19 @@ function buildBendLines(bendRecords: FeatureRecord[]): BendLineRecord[] {
   return bendLines;
 }
 
-interface SketchCommandLike {
-  kind: string;
-  x?: { evaluated: number };
-  y?: { evaluated: number };
-}
-
-/** Recover the polyline outline from a sketch FeatureRecord. Slice-1 sketches
- *  are polylines: moveTo + lineTo + close. Arcs are rejected for slice 1. */
-function extractPolylineFromSketch(rec: FeatureRecord): Vec2[] {
-  const md = rec.metadata as { commands?: SketchCommandLike[] } | undefined;
+/** Recover the outer outline from a sketch FeatureRecord. Lines and every arc
+ *  family PathBuilder emits are sampled into the Region's polyline wire;
+ *  ellipse / spline segments are refused rather than straightened. */
+function extractOutlineFromSketch(rec: FeatureRecord): Vec2[] {
+  const md = rec.metadata as { commands?: readonly SketchCommand[] } | undefined;
   const cmds = md?.commands;
   if (!Array.isArray(cmds)) {
     throw new KernelError(
       'feature.invalid-args',
-      'flattenPattern: cannot extract polyline from sketch (no commands metadata).',
+      'flattenPattern: cannot extract the outline from the sketch (no commands metadata).',
       rec.id,
-      'invalid-args.flattenPattern.no-commands — slice-1 requires a polyline sketch built via path()...close().',
+      'invalid-args.flattenPattern.no-commands — build the blank with a captured path()...close() sketch.',
     );
   }
-  const out: Vec2[] = [];
-  for (const c of cmds) {
-    if (c.kind === 'moveTo' || c.kind === 'lineTo') {
-      const x = c.x?.evaluated;
-      const y = c.y?.evaluated;
-      if (typeof x !== 'number' || typeof y !== 'number') continue;
-      out.push([x, y]);
-    } else if (c.kind !== 'close') {
-      throw new KernelError(
-        'feature.invalid-args',
-        `flattenPattern: slice-1 requires polyline sketches; saw command "${c.kind}".`,
-        rec.id,
-        'invalid-args.flattenPattern.curved-sketch — slice-1 requires polyline sketches (moveTo + lineTo + close).',
-      );
-    }
-  }
-  if (out.length < 3) {
-    throw new KernelError(
-      'feature.invalid-args',
-      `flattenPattern: sketch must have at least 3 vertices; got ${out.length}.`,
-      rec.id,
-      'invalid-args.flattenPattern.degenerate — provide a closed sketch with 3+ vertices.',
-    );
-  }
-  return out;
+  return outlineFromSketchCommands(cmds, rec.id);
 }
