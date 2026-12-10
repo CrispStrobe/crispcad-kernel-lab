@@ -45,7 +45,7 @@ for (let i = 0; i < 6; i += 1) {
 p.part('hook-block', box(58, 56, 64, true).translate(chainFallX, 0, 60).translate(0, 0, -2).scale(scale).color(steel));
 const loadHookProfile = [
   [-15, 39], [18, 39], [18, 22.5], [15, 13.5], [9, 6], [-1.5, 0], [-12, 0], [-24, 6],
-  [-33, 15], [-33, 25.5], [-28.5, 34.5], [-21, 39], [-13.5, 33], [-21, 27], [-22.5, 19.5],
+  [-33, 15], [-33, 25.5], [-28.5, 34.5], [-21, 39], [-18, 33], [-21, 27], [-22.5, 19.5],
   [-18, 13.5], [-10.5, 10.5], [-3, 12], [3, 18], [4.5, 25.5], [4.5, 31.5], [-15, 31.5],
 ];
 const loadHook = extrudePolygon(loadHookProfile, 28).scale(1.35).rotateX(90).translate(chainFallX, -14, 0);

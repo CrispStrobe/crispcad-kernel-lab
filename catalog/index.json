@@ -143612,7 +143612,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/industrial-plant/electric-chain-hoist.kcad.ts",
       "preview": "/assets/industrial-plant-electric-chain-hoist.png",
-      "sourceSha256": "299b7149161e7962aa26389318f9aaca21a91e8ec3cf657d2734712fedfd9a7c",
+      "sourceSha256": "23b8b0ee59a0d6e491ea6c1292503817c386f8302c5062d97036f52ce247b30b",
       "triangleBudget": 1800,
       "params": [
         {
@@ -143655,7 +143655,7 @@
         }
       },
       "stats": {
-        "triangles": 1376,
+        "triangles": 1372,
         "sizeM": [
           0.448,
           0.441,
