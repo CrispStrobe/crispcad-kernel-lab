@@ -53,6 +53,36 @@ describe('nameFaces', () => {
     expect(after.filter(f => f.name === null)).toHaveLength(1);
     expect(after.filter(f => f.name !== null)).toHaveLength(t.faces.length);
   }));
+  it('sets, keeps and clears names on a solid with many faces, leaving the source unchanged', () => k.scope(() => {
+    const posts: ExactSolid[] = [];
+    for (let x = 0; x < 6; x++) for (let y = 0; y < 5; y++) posts.push(k.translate(k.box([4, 4, 20]), [x * 10 - 25, y * 10 - 20, 0]));
+    const comb = k.subtract(k.box([70, 60, 10]), ...posts);
+    const before = k.topology(comb).faces;
+    expect(before).toHaveLength(6 + 30 * 4);
+    const first = k.nameFaces(comb, before.map(f => `f${f.index}`));
+    expect(k.topology(first).faces.map(f => f.name)).toEqual(before.map(f => `f${f.index}`));
+    expect(k.topology(comb).faces.map(f => f.name)).toEqual(before.map(() => null));
+    // Every third face is renamed, every third cleared, every third kept.
+    const second = k.nameFaces(first, before.map(f => f.index % 3 === 0 ? `g${f.index}` : f.index % 3 === 1 ? '' : null));
+    const wanted = before.map(f => f.index % 3 === 0 ? `g${f.index}` : f.index % 3 === 1 ? null : `f${f.index}`);
+    const after = k.topology(second).faces;
+    expect(after.map(f => f.name)).toEqual(wanted);
+    after.forEach((f, i) => { expect(f.point).toEqual(before[i].point); expect(f.area).toBe(before[i].area); });
+    expect(k.topology(first).faces.map(f => f.name)).toEqual(before.map(f => `f${f.index}`));
+    expect(k.topology(k.nameFaces(second, before.map(() => null))).faces.map(f => f.name)).toEqual(wanted);
+    // A later Boolean keeps the names on the faces it does not touch and on the pieces it leaves.
+    const half = k.subtract(second, k.translate(k.box([40, 200, 40]), [-20, 0, 0]));
+    const kept = new Map(after.map((f, i) => [f.name, before[i]]));
+    const rest = k.topology(half).faces;
+    const names = rest.map(f => f.name).filter((n): n is string => n !== null);
+    expect(names.length).toBeGreaterThan(30);
+    for (const f of rest) if (f.name !== null) {
+      const origin = kept.get(f.name)!;
+      for (let c = 0; c < 3; c++) expect(f.normal[c]).toBeCloseTo(origin.normal[c], 9);
+      const offset = (g: typeof f) => g.point.reduce((sum, v, c) => sum + v * g.normal[c], 0);
+      expect(offset(f)).toBeCloseTo(offset(origin), 6);
+    }
+  }), 60_000);
   it('refuses a name list of the wrong length', () => k.scope(() => {
     expect(() => k.nameFaces(k.box([1, 1, 1]), ['a'])).toThrow(ExactKernelError);
   }));

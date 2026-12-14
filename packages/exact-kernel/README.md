@@ -153,6 +153,12 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.13**: `nameFaces` copies the solid once instead of once per named face, so its time no
+  longer grows with the square of the face count (a 276-face part: 32.6 s before, 0.16 s now; 645
+  faces: 0.45 s). Same names, same interface: null keeps a face's name, `''` takes it off, and the
+  solid passed in is unchanged. For CrispCAD's exact drawings, which name every face.
+  `tests/topology.test.ts`.
+
 - **0.1.12**: repeated parts. `importStepBodies` gives each body `instanceOf` and `placement`: a
   body that is a placed copy of an earlier one (the same STEP solid in another occurrence) names
   that body's index, and `placement` (`{ rotation, translation }`, rotation row-major and proper)

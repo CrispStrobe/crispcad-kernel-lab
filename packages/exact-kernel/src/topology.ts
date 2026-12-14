@@ -88,9 +88,16 @@ export function topologyOf(part: Part): ExactTopology {
 export function namedFaces(part: Part, names: readonly (string | null)[]): Part {
   const faceList = [...part.faces()];
   if (names.length !== faceList.length) throw new RangeError(`nameFaces: ${names.length} names for ${faceList.length} faces.`);
-  let out = part;
-  names.forEach((name, i) => { if (name !== null) out = out.named(name === '' ? null : name, { faces: [faceList[i]] }); });
-  return out;
+  const chosen = names.flatMap((name, i) => name === null ? [] : [i]);
+  if (!chosen.length) return part;
+  // `part.named(name, { faces })` gives all its faces one name and copies the whole body, so a call
+  // per face is quadratic. It is itself this internal method, which takes one name per face ('' takes
+  // the name off) and copies once. Internal API of smlibwasm: safe here because its version and every
+  // file are pinned in BUILD-PROVENANCE.json; check it again when that pin moves.
+  const body = part as unknown as {
+    _withFaceAttrs(what: string, faces: readonly Face[], colors: null, names: readonly string[]): Part;
+  };
+  return body._withFaceAttrs('named', chosen.map(i => faceList[i]), null, chosen.map(i => names[i] as string));
 }
 
 /** The edges of `part` at these indices of `part.edges()` (distinct, in range). */
