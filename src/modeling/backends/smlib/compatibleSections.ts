@@ -121,38 +121,57 @@ function pointSegment(p: P3, a: P3, b: P3): number {
   return dot(sub(p, a), ab) / dot(ab, ab);
 }
 
-/** The ray's hit on the loop (minimum distance, ties within 1e-7, nearest to `target`). */
-function hitOnLoop(loop: Loop, origin: P3, target: P3): Hit | undefined {
+/** The ray a vertex is carried along: from `origin` towards the target, as long as the loop's box is wide. */
+interface Ray { origin: P3; end: P3 }
+
+/** Whether a parameter lies strictly inside its segment. */
+const inside = (s: number) => s > 0 && s < 1;
+const pointAt = (a: P3, b: P3, t: number): P3 => add(a, mul(sub(b, a), t));
+
+function rayThrough(loop: Loop, origin: P3, target: P3): Ray {
   const lo: number[] = [Infinity, Infinity, Infinity], hi: number[] = [-Infinity, -Infinity, -Infinity];
   for (const { p } of loop) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, p[k]!); hi[k] = Math.max(hi[k]!, p[k]!); }
   const diag = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
-  const end = add(origin, mul(unit(sub(target, origin)), diag));
-  const hits: Hit[] = [];
-  const onRay = (s: number) => s > 0 && s < 1;
-  // Vertices of the ray against vertices of the loop.
-  for (const v of loop) for (const r of [origin, end]) hits.push({ vertex: v, p: v.p, d: dist(r, v.p) });
-  // Ray vertices against loop edges (inside the edge).
-  for (let k = 0; k < loop.length; k++) {
-    const a = loop[k]!.p, b = loop[(k + 1) % loop.length]!.p;
-    for (const r of [origin, end]) {
-      const t = pointSegment(r, a, b);
-      if (onRay(t)) { const p = add(a, mul(sub(b, a), t)); hits.push({ edge: k, t, p, d: dist(r, p) }); }
-    }
-  }
-  // Loop vertices against the ray (inside the ray).
-  for (const v of loop) {
+  return { origin, end: add(origin, mul(unit(sub(target, origin)), diag)) };
+}
+
+/** The loop's edges as point pairs; edge k runs from vertex k to vertex k + 1. */
+const edgesOf = (loop: Loop): [P3, P3][] => loop.map((v, k) => [v.p, loop[(k + 1) % loop.length]!.p]);
+
+/** The ray's end points against the loop's vertices. */
+const endsOnVertices = (loop: Loop, { origin, end }: Ray): Hit[] =>
+  loop.flatMap(v => [origin, end].map(r => ({ vertex: v, p: v.p, d: dist(r, v.p) })));
+
+/** The ray's end points against the loop's edges (inside the edge). */
+const endsOnEdges = (loop: Loop, { origin, end }: Ray): Hit[] =>
+  edgesOf(loop).flatMap(([a, b], edge) => [origin, end].flatMap(r => {
+    const t = pointSegment(r, a, b);
+    if (!inside(t)) return [];
+    const p = pointAt(a, b, t);
+    return [{ edge, t, p, d: dist(r, p) }];
+  }));
+
+/** The loop's vertices against the ray (inside the ray). */
+const verticesOnRay = (loop: Loop, { origin, end }: Ray): Hit[] =>
+  loop.flatMap(v => {
     const s = pointSegment(v.p, origin, end);
-    if (onRay(s)) hits.push({ vertex: v, p: v.p, d: dist(v.p, add(origin, mul(sub(end, origin), s))) });
-  }
-  // The ray against loop edges, both inside.
-  for (let k = 0; k < loop.length; k++) {
-    const a = loop[k]!.p, b = loop[(k + 1) % loop.length]!.p;
+    return inside(s) ? [{ vertex: v, p: v.p, d: dist(v.p, pointAt(origin, end, s)) }] : [];
+  });
+
+/** The ray against the loop's edges, both inside. */
+const edgesOnRay = (loop: Loop, { origin, end }: Ray): Hit[] =>
+  edgesOf(loop).flatMap(([a, b], edge) => {
     const st = lineLine(origin, end, a, b);
-    if (!st || !onRay(st.s) || !onRay(st.t)) continue;
-    const p = add(a, mul(sub(b, a), st.t));
-    hits.push({ edge: k, t: st.t, p, d: dist(p, add(origin, mul(sub(end, origin), st.s))) });
-  }
-  if (!hits.length) return undefined;
+    if (!st || !inside(st.s) || !inside(st.t)) return [];
+    const p = pointAt(a, b, st.t);
+    return [{ edge, t: st.t, p, d: dist(p, pointAt(origin, end, st.s)) }];
+  });
+
+/** The ray's hit on the loop (minimum distance, ties within 1e-7, nearest to `target`; the first
+ *  found of equals, so the order of the four kinds matters). */
+function hitOnLoop(loop: Loop, origin: P3, target: P3): Hit | undefined {
+  const ray = rayThrough(loop, origin, target);
+  const hits = [...endsOnVertices(loop, ray), ...endsOnEdges(loop, ray), ...verticesOnRay(loop, ray), ...edgesOnRay(loop, ray)];
   const dmin = Math.min(...hits.map(h => h.d));
   let best: Hit | undefined;
   for (const h of hits) if (h.d <= dmin + CONFUSION && (!best || dist(target, h.p) < dist(target, best.p))) best = h;
@@ -180,47 +199,58 @@ function carry(loop: Loop, origin: P3, target: P3, isImage: (v: Vertex) => boole
   return v;
 }
 
-/**
- * Closed polygonal sections with equal vertex counts, to be paired index by index. Different
- * counts: matched as OCCT's ThruSections matches them (polar rule). Equal counts: as drawn
- * ('authored'), or re-started as OCCT does ('closest', computeOrigin). Undefined when the polar rule
- * fails (OCCT then fails too).
- */
-export function compatibleSections(sections: readonly (readonly P3[])[], pairing: LoftPairing = 'authored'): P3[][] | undefined {
-  const n = sections.length;
-  if (n < 2) return sections.map(s => [...s]);
-  if (sections.every(s => s.length === sections[0]!.length)) return pairing === 'closest' ? computeOrigin(sections) : sections.map(s => [...s]);
+/** The sections while they are matched: vertices are inserted into `loops` as they are carried. */
+interface Matching { loops: Loop[]; planes: Plane[]; maxVertices: number; nextId: () => number }
+/** Chains of matching vertices: by the id of the first section's vertex, and for every vertex its chain. */
+interface Chains { chains: Map<number, number[]>; chainOf: Map<number, number> }
+
+function startMatching(sections: readonly (readonly P3[])[]): Matching {
   let id = 0;
   const nextId = () => id++;
-  const loops: Loop[] = sections.map(s => s.map(p => ({ id: nextId(), p })));
-  const planes = sections.map(planeOf);
-  const maxVertices = sections.reduce((m, s) => m + s.length, 0);
+  return {
+    nextId,
+    loops: sections.map(s => s.map(p => ({ id: nextId(), p }))),
+    planes: sections.map(planeOf),
+    maxVertices: sections.reduce((m, s) => m + s.length, 0),
+  };
+}
 
-  // Backward pass: images of each section's vertices on the section below.
-  const imageOf = new Map<number, number>(); // vertex id -> id of its image one section down
-  const images = new Set<number>();
-  for (let i = n - 1; i > 0; i--) {
-    const upper = [...loops[i]!];
-    if (upper.length > maxVertices) return undefined;
+/** Carry vertex `v` of section `from` to section `to`: the vertex it lands on, 'centre' when it lies
+ *  over the centre there (no direction to carry it in), undefined when nothing is hit. */
+function carryTo(m: Matching, v: Vertex, from: number, to: number, isImage: (v: Vertex) => boolean): Vertex | 'centre' | undefined {
+  const centre = m.planes[to]!.pos, target = transfer(v.p, m.planes[from]!, m.planes[to]!);
+  if (dist(target, centre) <= CONFUSION) return 'centre';
+  return carry(m.loops[to]!, centre, target, isImage, m.nextId);
+}
+
+/** Backward pass: each section's vertices carried to the section below. Vertex id -> id of its image
+ *  one section down; undefined when a vertex finds none. */
+function imagesBelow(m: Matching): Map<number, number> | undefined {
+  const imageOf = new Map<number, number>(), images = new Set<number>();
+  for (let i = m.loops.length - 1; i > 0; i--) {
+    const upper = [...m.loops[i]!];
+    if (upper.length > m.maxVertices) return undefined;
     for (const v of upper) {
-      const target = transfer(v.p, planes[i]!, planes[i - 1]!);
-      if (dist(target, planes[i - 1]!.pos) <= CONFUSION) continue;
-      const w = carry(loops[i - 1]!, planes[i - 1]!.pos, target, x => images.has(x.id), nextId);
+      const w = carryTo(m, v, i, i - 1, x => images.has(x.id));
       if (!w) return undefined;
+      if (w === 'centre') continue;
       imageOf.set(v.id, w.id);
       images.add(w.id);
     }
   }
-  // Chains from the first section upward.
+  return imageOf;
+}
+
+/** Chains from the first section upward, each vertex followed by the one it is the image of. */
+function chainsUpward(m: Matching, imageOf: ReadonlyMap<number, number>): Chains {
   const sourceOf = new Map<number, number>();
   for (const [src, img] of imageOf) if (!sourceOf.has(img)) sourceOf.set(img, src);
-  const chains = new Map<number, number[]>(); // first-section vertex id -> chain of ids
-  const chainOf = new Map<number, number>(); // vertex id -> chain key
-  for (const v of loops[0]!) {
+  const chains = new Map<number, number[]>(), chainOf = new Map<number, number>();
+  for (const v of m.loops[0]!) {
     const chain = [v.id];
     chainOf.set(v.id, v.id);
     let cur = v.id;
-    while (chain.length < n && sourceOf.has(cur)) {
+    while (chain.length < m.loops.length && sourceOf.has(cur)) {
       cur = sourceOf.get(cur)!;
       if (cur === v.id) break;
       chain.push(cur);
@@ -228,40 +258,73 @@ export function compatibleSections(sections: readonly (readonly P3[])[], pairing
     }
     chains.set(v.id, chain);
   }
-  // Forward pass: carry vertices whose chain stops at section i up to section i + 1.
-  const sizeMap = loops[0]!.length;
-  for (let i = 0; i < n - 1; i++) {
-    const lower = [...loops[i]!];
-    if (lower.length > maxVertices || lower.length > sizeMap) return undefined;
-    for (const v of lower) {
-      const root = chainOf.get(v.id);
-      if (root === undefined) return undefined;
-      const chain = chains.get(root)!;
-      const above = new Set(loops[i + 1]!.map(x => x.id));
-      if (chain.some(x => above.has(x))) continue;
-      const target = transfer(v.p, planes[i]!, planes[i + 1]!);
-      if (dist(target, planes[i + 1]!.pos) <= CONFUSION) continue;
-      const w = carry(loops[i + 1]!, planes[i + 1]!.pos, target, x => chainOf.has(x.id), nextId);
-      if (!w) return undefined;
-      chain.push(w.id);
-      chainOf.set(w.id, root);
-    }
+  return { chains, chainOf };
+}
+
+/** Carry the vertices of section i whose chain stops there up to section i + 1; false when one finds no place. */
+function extendChains(m: Matching, i: number, { chains, chainOf }: Chains): boolean {
+  for (const v of [...m.loops[i]!]) {
+    const root = chainOf.get(v.id);
+    if (root === undefined) return false;
+    const chain = chains.get(root)!;
+    const above = new Set(m.loops[i + 1]!.map(x => x.id));
+    if (chain.some(x => above.has(x))) continue;
+    const w = carryTo(m, v, i, i + 1, x => chainOf.has(x.id));
+    if (!w) return false;
+    if (w === 'centre') continue;
+    chain.push(w.id);
+    chainOf.set(w.id, root);
   }
+  return true;
+}
+
+/** Forward pass: every chain carried up through all sections; false when that fails. */
+function chainsThroughAll(m: Matching, chains: Chains): boolean {
+  const size = m.loops[0]!.length;
+  for (let i = 0; i < m.loops.length - 1; i++) {
+    const { length } = m.loops[i]!;
+    if (length > m.maxVertices || length > size || !extendChains(m, i, chains)) return false;
+  }
+  return true;
+}
+
+/** `loop` from the vertex with id `a` in the direction of its neighbour `b`; undefined when they are not neighbours. */
+function walkFrom(loop: Loop, a: number | undefined, b: number | undefined): P3[] | undefined {
+  const ia = loop.findIndex(v => v.id === a), ib = loop.findIndex(v => v.id === b), m = loop.length;
+  if (ia < 0 || ib < 0) return undefined;
+  const step = (ia + 1) % m === ib ? 1 : (ib + 1) % m === ia ? -1 : 0;
+  if (!step) return undefined;
+  return Array.from({ length: m }, (_, k) => loop[(((ia + step * k) % m) + m) % m]!.p);
+}
+
+/** Sections with different vertex counts, matched by the polar rule (see the header). */
+function polarMatch(sections: readonly (readonly P3[])[]): P3[][] | undefined {
+  const m = startMatching(sections), imageOf = imagesBelow(m);
+  if (!imageOf) return undefined;
+  const chains = chainsUpward(m, imageOf);
+  if (!chainsThroughAll(m, chains)) return undefined;
   // Walk each section from the chain member of the first section's first edge.
-  const first = loops[0]!;
+  const [first, ...rest] = m.loops as [Loop, ...Loop[]];
+  const member = (vertex: number, section: number) => chains.chains.get(first[vertex]!.id)?.[section];
   const out: P3[][] = [first.map(v => v.p)];
-  for (let i = 1; i < n; i++) {
-    const loop = loops[i]!;
-    if (loop.length !== first.length) return undefined;
-    const a = chains.get(first[0]!.id)?.[i], b = chains.get(first[1]!.id)?.[i];
-    const ia = loop.findIndex(v => v.id === a), ib = loop.findIndex(v => v.id === b);
-    if (ia < 0 || ib < 0) return undefined;
-    const m = loop.length;
-    const step = (ia + 1) % m === ib ? 1 : (ib + 1) % m === ia ? -1 : 0;
-    if (!step) return undefined;
-    out.push(Array.from({ length: m }, (_, k) => loop[(((ia + step * k) % m) + m) % m]!.p));
+  for (const [k, loop] of rest.entries()) {
+    const walked = loop.length === first.length ? walkFrom(loop, member(0, k + 1), member(1, k + 1)) : undefined;
+    if (!walked) return undefined;
+    out.push(walked);
   }
   return out;
+}
+
+/**
+ * Closed polygonal sections with equal vertex counts, to be paired index by index. Different
+ * counts: matched as OCCT's ThruSections matches them (polar rule). Equal counts: as drawn
+ * ('authored'), or re-started as OCCT does ('closest', computeOrigin). Undefined when the polar rule
+ * fails (OCCT then fails too).
+ */
+export function compatibleSections(sections: readonly (readonly P3[])[], pairing: LoftPairing = 'authored'): P3[][] | undefined {
+  const equal = sections.every(s => s.length === sections[0]!.length);
+  if (!equal) return polarMatch(sections);
+  return pairing === 'closest' && sections.length > 1 ? computeOrigin(sections) : sections.map(s => [...s]);
 }
 
 /** Equal vertex counts: re-start each section where it lies closest to the one before. */

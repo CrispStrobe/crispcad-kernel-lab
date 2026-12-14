@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildModel } from '../../buildModel';
 import { compatibleSections, computeOrigin, type P3 } from './compatibleSections';
+import { compatibleSections as packaged } from '../../../../packages/exact-kernel/src/compatible-sections';
 
 const ngon = (r: number, n: number, rot = 0, z = 0): P3[] => Array.from({ length: n }, (_, k) => [r * Math.cos(rot + (2 * Math.PI * k) / n), r * Math.sin(rot + (2 * Math.PI * k) / n), z]);
 const close = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 1e-9);
@@ -54,6 +55,32 @@ describe('compatibleSections: the rule', () => {
     expect(computeOrigin([square, turned])[1]).toEqual([turned[1], turned[2], turned[3], turned[0]]);
     const reversed: P3[] = [[2, 0, 5], [0, -2, 5], [-2, 0, 5], [0, 2, 5]]; // and clockwise
     expect(computeOrigin([square, reversed])[1]).toEqual([reversed[0], reversed[3], reversed[2], reversed[1]]);
+  });
+});
+
+describe('compatibleSections: the copy in @crispcad/exact-kernel', () => {
+  it('gives bit-identical sections on random lofts', () => {
+    // A small deterministic generator (mulberry32), so that a failure can be repeated.
+    let seed = 20261214;
+    const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const between = (lo: number, hi: number) => lo + (hi - lo) * random(), whole = (lo: number, hi: number) => Math.floor(between(lo, hi + 1));
+    const section = (z: number): P3[] => {
+      const n = whole(3, 12), rot = random() < 0.4 ? 0 : between(0, 6.3), r = between(5, 80), rough = random() < 0.4 ? 0 : between(0, 0.5);
+      const tilt = random() < 0.7 ? 0 : between(-0.6, 0.6), dx = random() < 0.5 ? 0 : between(-20, 20);
+      return Array.from({ length: n }, (_, k): P3 => {
+        const a = rot + (2 * Math.PI * k) / n, q = r * (1 + rough * (random() - 0.5)), x = q * Math.cos(a), y = q * Math.sin(a);
+        return [x * Math.cos(tilt) + dx, y, z + x * Math.sin(tilt)];
+      });
+    };
+    let matched = 0, refused = 0;
+    for (let i = 0; i < 4000; i++) {
+      const sections = Array.from({ length: whole(1, 5) }, (_, k) => section(k * 60)), pairing = random() < 0.5 ? 'closest' : 'authored';
+      const ours = compatibleSections(sections, pairing);
+      expect(ours).toStrictEqual(packaged(sections, pairing));
+      if (ours) matched++; else refused++;
+    }
+    expect(matched).toBeGreaterThan(1000);
+    expect(refused).toBeGreaterThan(10);
   });
 });
 

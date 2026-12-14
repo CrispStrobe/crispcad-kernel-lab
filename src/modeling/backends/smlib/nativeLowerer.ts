@@ -266,50 +266,29 @@ export class NativeSmlibLowerer implements FeatureLowerer {
   };
 
   private loft(sm: Smlib, r: FeatureRecord, inputs: ResolvedInputs, p: Param): SmlibBackend {
-    if (r.params.twistDeg && p('twistDeg') !== 0) throw new Unsupported('Twisted lofts are not supported natively.');
-    if (Array.isArray(r.metadata?.rails) && r.metadata.rails.length) throw new Unsupported('Lofts with rails are not supported natively.');
+    refuseLoftOptions(r, p);
     const keys = Object.keys(inputs.byKey).filter(k => /^sketch_\d+$/.test(k)).sort((a, b) => Number(a.slice(7)) - Number(b.slice(7)));
-    const planes = r.metadata?.planes as { plane?: string; origin?: unknown[]; rotationDeg?: unknown }[] | undefined;
-    if (planes?.some(pl => pl.plane && !['XY', 'YZ', 'XZ'].includes(pl.plane))) throw new Unsupported('Loft sections on planes other than XY, YZ and XZ are not supported natively.');
-    if (planes?.some(pl => pl.rotationDeg !== undefined && num(pl.rotationDeg) !== 0)) throw new Unsupported('Rotated loft sections are not supported natively.');
-    const planeOf = (i: number) => (planes?.length === keys.length ? planes[i] : planes?.length === keys.length - 1 ? (i === 0 ? undefined : planes[i - 1]) : undefined);
-    const originOf = (i: number): unknown[] => (planes?.length === keys.length || planes?.length === keys.length - 1 ? planeOf(i)?.origin ?? [0, 0, 0] : [0, 0, i * p('spacing')]);
-    // Sketch (x, y) onto replicad's planes: YZ is (y, z) = (x, y), XZ is (x, z) = (x, y).
-    const onPlane = (sk: Sketch, plane: string | undefined): Sketch => {
-      if (plane === 'YZ') return sk.rotate(sm.Axis.X, 90).rotate(sm.Axis.Z, 90);
-      if (plane === 'XZ') return sk.rotate(sm.Axis.X, 90);
-      return sk;
-    };
     const sketches = keys.map(k => this.sketchOf(inputs, k));
-    const sections = sketches.map((s, i) => onPlane(s.sketch, planeOf(i)?.plane).translate(originOf(i).map(num) as Vec3));
+    const places = loftPlacements(r, keys.length, p);
+    const sections = sketches.map((s, i) => place(sm, s.sketch, places[i]));
     const ruled = p('ruled') > 0.5;
     // Single-loop sections loft through their outlines as drawn (see SmlibSketchBackend.outline):
     // vertex i of one section joins vertex i of the next, as in OCCT's ThruSections.
-    const outlines = sketches.every(s => s.outline)
-      ? sketches.map((s, i) => onPlane(s.outline as never, planeOf(i)?.plane).translate(originOf(i).map(num) as Vec3) as unknown as Wire)
-      : undefined;
+    const outlines = sketches.every(s => s.outline) ? sketches.map((s, i) => place(sm, s.outline!, places[i])) : undefined;
     // Polygons with different vertex counts: insert vertices and pair them as OCCT does.
-    const equalised = this.equalisedPolygons(sm, sketches, i => planeOf(i)?.plane, i => originOf(i).map(num) as Vec3);
-    let part = sm.loft(equalised ?? outlines ?? sections, { ruled }) as Part;
-    // startPoint / endPoint: the loft runs on from the first / last section to an apex.
-    const apex = (key: 'startPoint' | 'endPoint') => r.metadata?.[key] as unknown[] | undefined;
-    for (const [key, section] of [['startPoint', sections[0]], ['endPoint', sections.at(-1)!]] as const) {
-      const point = apex(key);
-      if (!point) continue;
-      if (!ruled) throw new Unsupported('Smooth lofts to a start or end point are not supported natively (ruled ones are).');
-      part = part.fuse(pyramid(sm, section, point.map(num) as Vec3));
-    }
-    return this.solid(sm, part);
+    const equalised = this.equalisedPolygons(sm, sketches, places);
+    const part = sm.loft(equalised ?? outlines ?? sections, { ruled }) as Part;
+    return this.solid(sm, withApexes(sm, part, r, sections, ruled));
   }
 
   /** Loft sections that are all straight-edged single loops with different vertex counts, as
    *  wires with equal counts paired the way OCCT's ThruSections pairs them (compatibleSections.ts);
    *  undefined otherwise. */
-  private equalisedPolygons(sm: Smlib, sketches: readonly SmlibSketchBackend[], plane: (i: number) => string | undefined, origin: (i: number) => Vec3): Wire[] | undefined {
+  private equalisedPolygons(sm: Smlib, sketches: readonly SmlibSketchBackend[], places: readonly LoftPlacement[]): Wire[] | undefined {
     if (!sketches.every(s => s.polygon)) return undefined;
-    // Sketch (x, y) onto replicad's planes, as onPlane does: YZ is (0, x, y), XZ is (x, 0, y).
+    // Sketch (x, y) onto replicad's planes, as place() does: YZ is (0, x, y), XZ is (x, 0, y).
     const placed = sketches.map((s, i) => {
-      const pl = plane(i), o = origin(i);
+      const { plane: pl, origin: o } = places[i]!;
       return s.polygon!.map(([x, y]): P3 => (pl === 'YZ' ? [o[0], o[1] + x, o[2] + y] : pl === 'XZ' ? [o[0] + x, o[1], o[2] + y] : [o[0] + x, o[1] + y, o[2]]));
     });
     // `.kcad.ts` lofts mean what OCCT's ThruSections builds from them: pair the sections as it does.
@@ -403,24 +382,15 @@ export class NativeSmlibLowerer implements FeatureLowerer {
   }
 
   private sketch(sm: Smlib, r: FeatureRecord): SmlibSketchBackend {
-    if (typeof r.metadata?.textContent === 'string') throw new Unsupported('Text sketches are not supported natively yet.');
-    const commands = r.metadata?.commands as SketchCommand[] | undefined;
-    if (!Array.isArray(commands) || !commands.length) throw new Unsupported('Sketch has no path commands.');
-    const pen: Pen = { at: [0, 0, 0], start: [0, 0, 0], closed: false, edges: [], loops: [] };
-    for (const c of commands) {
-      const step = SKETCH_STEPS[c.kind];
-      if (!step) throw new Unsupported(`Sketch command '${c.kind}' is not supported natively yet.`);
-      step(sm, c, pen);
-    }
-    if (!pen.closed) throw new Unsupported('Open sketch paths are not supported natively yet.');
-    // Largest region first: SMLib's xor of a hole with its outer region inverts the faces.
-    const loops = [...pen.loops, pen.edges].filter(l => l.length);
+    const loops = sketchLoops(sm, r);
     for (const loop of loops) refuseCrossing('sketch outline', loopOutline(loop));
+    // Largest region first: SMLib's xor of a hole with its outer region inverts the faces.
     const faces = loops.map(l => sm.makeFace(new sm.Wire(l))).sort((a, b) => b.area - a.area);
-    const single = loops.length === 1 ? loops[0] : undefined;
-    const outline = single ? loopOutline(single) : undefined;
-    const polygon = single && outline!.length === single.length ? outline!.map(([x, y]) => [x, y, 0] as Vec3) : undefined;
-    return new SmlibSketchBackend(faces.length === 1 ? faces[0] : sm.xor(faces[0], ...faces.slice(1)), true, single ? new sm.Wire(single) : undefined, polygon);
+    const face = faces.length === 1 ? faces[0] : sm.xor(faces[0], ...faces.slice(1));
+    if (loops.length !== 1) return new SmlibSketchBackend(face, true);
+    const outline = loopOutline(loops[0]);
+    const polygon = outline.length === loops[0].length ? outline.map(([x, y]) => [x, y, 0] as Vec3) : undefined;
+    return new SmlibSketchBackend(face, true, new sm.Wire(loops[0]), polygon);
   }
 
   private extrude(sm: Smlib, r: FeatureRecord, inputs: ResolvedInputs): SmlibBackend {
@@ -547,6 +517,68 @@ export class NativeSmlibLowerer implements FeatureLowerer {
     }
     return out;
   }
+}
+
+/** Where a loft section lies: its sketch plane (XY when undefined) and the origin on it. */
+interface LoftPlacement { plane: string | undefined; origin: Vec3 }
+type LoftPlane = { plane?: string; origin?: unknown[]; rotationDeg?: unknown };
+
+const loftPlanes = (r: FeatureRecord) => r.metadata?.planes as LoftPlane[] | undefined;
+
+/** Refuse the loft options this lowerer does not build. */
+function refuseLoftOptions(r: FeatureRecord, p: Param): void {
+  if (r.params.twistDeg && p('twistDeg') !== 0) throw new Unsupported('Twisted lofts are not supported natively.');
+  if (Array.isArray(r.metadata?.rails) && r.metadata.rails.length) throw new Unsupported('Lofts with rails are not supported natively.');
+  const planes = loftPlanes(r) ?? [];
+  if (planes.some(pl => pl.plane && !['XY', 'YZ', 'XZ'].includes(pl.plane))) throw new Unsupported('Loft sections on planes other than XY, YZ and XZ are not supported natively.');
+  if (planes.some(pl => pl.rotationDeg !== undefined && num(pl.rotationDeg) !== 0)) throw new Unsupported('Rotated loft sections are not supported natively.');
+}
+
+/** The placement of each section. `planes` may give one plane per section, or leave out the first
+ *  (which then lies on XY at the origin); any other number means sections `spacing` apart along Z. */
+function loftPlacements(r: FeatureRecord, count: number, p: Param): LoftPlacement[] {
+  const planes = loftPlanes(r), skipped = planes ? count - planes.length : -1;
+  return Array.from({ length: count }, (_, i): LoftPlacement => {
+    if (!planes || (skipped !== 0 && skipped !== 1)) return { plane: undefined, origin: [0, 0, i * p('spacing')] };
+    const given = i < skipped ? undefined : planes[i - skipped];
+    return { plane: given?.plane, origin: (given?.origin ?? [0, 0, 0]).map(num) as Vec3 };
+  });
+}
+
+/** A sketch or outline on its section plane. Sketch (x, y) onto replicad's planes: YZ is (y, z) = (x, y),
+ *  XZ is (x, z) = (x, y). */
+function place<T extends Sketch | Wire>(sm: Smlib, shape: T, { plane, origin }: LoftPlacement): T {
+  let turned = shape as Sketch;
+  if (plane === 'YZ') turned = turned.rotate(sm.Axis.X, 90).rotate(sm.Axis.Z, 90);
+  else if (plane === 'XZ') turned = turned.rotate(sm.Axis.X, 90);
+  return turned.translate(origin) as T;
+}
+
+/** startPoint / endPoint: the loft runs on from the first / last section to an apex. */
+function withApexes(sm: Smlib, loft: Part, r: FeatureRecord, sections: readonly Sketch[], ruled: boolean): Part {
+  let part = loft;
+  for (const [key, section] of [['startPoint', sections[0]], ['endPoint', sections.at(-1)!]] as const) {
+    const point = r.metadata?.[key] as unknown[] | undefined;
+    if (!point) continue;
+    if (!ruled) throw new Unsupported('Smooth lofts to a start or end point are not supported natively (ruled ones are).');
+    part = part.fuse(pyramid(sm, section, point.map(num) as Vec3));
+  }
+  return part;
+}
+
+/** The closed loops of a sketch path, as drawn: edges in the authored order and direction. */
+function sketchLoops(sm: Smlib, r: FeatureRecord): Edge[][] {
+  if (typeof r.metadata?.textContent === 'string') throw new Unsupported('Text sketches are not supported natively yet.');
+  const commands = r.metadata?.commands as SketchCommand[] | undefined;
+  if (!Array.isArray(commands) || !commands.length) throw new Unsupported('Sketch has no path commands.');
+  const pen: Pen = { at: [0, 0, 0], start: [0, 0, 0], closed: false, edges: [], loops: [] };
+  for (const c of commands) {
+    const step = SKETCH_STEPS[c.kind];
+    if (!step) throw new Unsupported(`Sketch command '${c.kind}' is not supported natively yet.`);
+    step(sm, c, pen);
+  }
+  if (!pen.closed) throw new Unsupported('Open sketch paths are not supported natively yet.');
+  return [...pen.loops, pen.edges].filter(l => l.length);
 }
 
 /** The solid from a planar polygon section (straight edges, holes allowed) to an apex point. */
