@@ -24,6 +24,13 @@ export function unitVector(what: string, n: Vec3): [number, number, number] {
   return [n[0] / len, n[1] / len, n[2] / len];
 }
 
+/** A 3D point or vector of finite numbers. */
+export function point(what: string, p: unknown): Vec3 {
+  if (!Array.isArray(p) || p.length !== 3) return invalid(`${what} must be a 3D point.`);
+  finite(what, ...p);
+  return p as unknown as Vec3;
+}
+
 /** Symmetric 3x3 eigen-decomposition (cyclic Jacobi): values and unit column vectors.
  * From the lab's SmlibBackend (src/kernel/backends/smlib/smlibBackend.ts). */
 export function symmetricEigen(a: readonly (readonly number[])[]): { values: [number, number, number]; vectors: [Vec3, Vec3, Vec3] } {

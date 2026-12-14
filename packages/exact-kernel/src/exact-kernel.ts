@@ -26,6 +26,11 @@ export interface ExactProfile { readonly [profileBrand]: true; dispose(): void }
  * `outermost` is set: then the matching face furthest along the normal is taken (the lab's
  * canonical `top`/`bottom`/... selectors). */
 export interface FaceSelector { faceNormal: Vec3; outermost?: boolean }
+/** Faces by their positions in `topology(solid).faces` (since 0.1.14); like edge indices they hold
+ * for that solid only. */
+export interface FaceIndexSelector { faceIndices: readonly number[] }
+/** Faces for `shell`, `draft` and `chamfer`: a normal, a selector, several of those, or indices. */
+export type FacesSelector = Vec3 | FaceSelector | FaceIndexSelector | readonly (Vec3 | FaceSelector)[];
 /** Edges by their positions in `topology(solid).edges` (since 0.1.9). The indices hold for that
  * solid only: a host that keeps a reference to an edge stores names, e.g. of the faces it bounds
  * (`nameFaces`), and resolves them to indices on the solid it is about to fillet. */
@@ -96,7 +101,9 @@ export type PathSegment =
   /** Circular arc bulging by `sagitta` from the chord; positive bulges to the left of travel. */
   | { kind: 'sagittaArc'; to: Vec2; sagitta: number }
   /** Interpolating spline through `through` (the last point is the end). */
-  | { kind: 'spline'; through: readonly Vec2[] };
+  | { kind: 'spline'; through: readonly Vec2[]; /** Directions at its ends (since 0.1.14). */ startTangent?: Vec2; endTangent?: Vec2 }
+  /** A NURBS curve in the XY plane that starts where the path is, within 1e-6 (since 0.1.14). */
+  | { kind: 'nurbs'; degree: number; knots: readonly number[]; points: readonly Vec2[]; weights?: readonly number[] | null };
 
 /** How `loft` pairs the vertices of neighbouring sections (see ExactKernel.loft). */
 export type LoftPairing = 'authored' | 'closest';
@@ -131,6 +138,23 @@ export interface StepExportOptions {
 
 import type { StepOccurrence } from './step-structure.ts';
 export type { StepOccurrence } from './step-structure.ts';
+import type { CurvePath, ExactSheetMetalOps, ExactSheetOps, SweepOptions } from './sheets.ts';
+export type * from './sheets.ts';
+
+/** An asymmetric chamfer (since 0.1.14): `distance` is measured on the `reference` face of each edge
+ * (every edge lies on one of them), and the other side is `distance2`, or follows from `angle`, the
+ * angle in degrees between the bevel and the reference face. */
+export type ChamferOptions = { reference: FacesSelector } & ({ distance2: number; angle?: undefined } | { angle: number; distance2?: undefined });
+export interface ShellOptions {
+  /** Since 0.1.14: `'outward'` keeps the solid as the cavity and grows the walls around it (default
+   * 'inward'). */
+  direction?: 'inward' | 'outward';
+  /** How the new side turns where the faces grow apart: `'round'` (even thickness), `'sharp'`
+   * (extended until they meet). Default: round where the kernel builds it, else sharp. */
+  corners?: 'round' | 'sharp';
+}
+/** The plane drafted faces turn about: they keep their size in it. `normal` is the pull direction. */
+export interface NeutralPlane { origin: Vec3; normal: Vec3 }
 export interface StepImportOptions {
   /** Refuse files with more bodies than this (default 1,000). Counted after reading. */
   maxBodies?: number;
@@ -250,8 +274,10 @@ export interface ExactKernel {
    * as drawn; different edge counts with a curved edge, and sections with holes, are `unsupported`.
    */
   loft(sections: readonly LoftSection[], options?: LoftOptions): ExactSolid;
-  /** Sweep the XY profile along a polyline rail starting at the profile's plane. */
-  sweep(profile: ExactProfile, rail: readonly Vec3[]): ExactSolid;
+  /** Sweep the XY profile along a rail: a polyline, or since 0.1.14 a path of lines, arcs, splines and
+   * NURBS curves, with a chosen attitude, twist and scale (`SweepOptions`). By default the profile
+   * is turned perpendicular to the rail's start, the centre of its box on the rail. */
+  sweep(profile: ExactProfile, rail: readonly Vec3[] | CurvePath, options?: SweepOptions): ExactSolid;
 
   union(first: ExactSolid, ...rest: ExactSolid[]): ExactSolid;
   subtract(base: ExactSolid, ...cutters: ExactSolid[]): ExactSolid;
@@ -277,9 +303,22 @@ export interface ExactKernel {
   nameFaces(solid: ExactSolid, names: readonly (string | null)[]): ExactSolid;
 
   fillet(solid: ExactSolid, radius: number, edges?: EdgeSelector): ExactSolid;
-  chamfer(solid: ExactSolid, distance: number, edges?: EdgeSelector): ExactSolid;
-  /** Hollow inward to wall `thickness`, removing the selected faces (a normal, a selector or several). */
-  shell(solid: ExactSolid, thickness: number, openFaces?: Vec3 | FaceSelector | readonly (Vec3 | FaceSelector)[]): ExactSolid;
+  /** Bevel edges `distance` back on both faces; asymmetric with `options` (since 0.1.14). */
+  chamfer(solid: ExactSolid, distance: number, edges?: EdgeSelector, options?: ChamferOptions): ExactSolid;
+  /** Hollow to wall `thickness`, removing the selected faces; without any, or with an empty list, the
+   * solid keeps a closed cavity. Inward unless `options` says otherwise (since 0.1.14). */
+  shell(solid: ExactSolid, thickness: number, openFaces?: FacesSelector, options?: ShellOptions): ExactSolid;
+  /** Tilt faces by a draft angle (degrees, between -90 and 90, not 0) so that the part leaves its
+   * mould: each turns about the line where it meets the neutral plane; a positive angle turns it to
+   * look more along the plane's normal, the pull direction. Planes, and cylinders and cones whose
+   * axis runs along the pull; a face tangent to a drafted one must be drafted with it (since
+   * 0.1.14). */
+  draft(solid: ExactSolid, faces: FacesSelector, angle: number, neutral: NeutralPlane): ExactSolid;
+
+  /** Surfaces as bodies of their own kind (since 0.1.14). */
+  readonly sheet: ExactSheetOps;
+  /** Folding and unfolding sheets of constant thickness (since 0.1.14). */
+  readonly sheetMetal: ExactSheetMetalOps;
 
   volume(solid: ExactSolid): number;
   area(solid: ExactSolid): number;

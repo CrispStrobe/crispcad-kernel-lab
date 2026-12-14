@@ -72,10 +72,12 @@ about world Z.
 | --- | --- |
 | Primitives | `box`, `cylinder`, `cone` (frustum, one radius may be 0), `sphere`, `torus`, `polyhedron` (a face that is not planar within 1e-9 is split into triangles) |
 | Profiles (`k.profile`) | `polygon` (even-odd, holes; a contour that crosses itself is refused), `circle`, `rectangle`, `roundedRectangle`, `path` (lines, three-point / radius / sagitta arcs, splines; refused if it crosses itself), `text` (always `unsupported`: no font), 2D `union`/`subtract`/`intersect`/`hull`/`offset`, `translate`/`rotate`/`scale`, `bounds`, `area` |
-| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled, XY sections; `pairing`, below), `sweep` (polyline rail) |
+| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled, XY sections; `pairing`, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor) |
 | Booleans, transforms | `union`, `subtract`, `intersect`, `splitByPlane`, `translate`, `rotate` (axis, pivot), `mirror` (normal, origin), `scale` (per axis, signed) |
 | Topology (0.1.9) | `topology(solid)`: faces (name, surface kind, area, a point and its outward normal, radius and axis of round faces) and edges (curve kind, the faces each bounds, length, sample points from start to end, circle radius/centre/axis); `nameFaces(solid, names)`: names faces, and SMLib keeps a name on the face and its pieces through Booleans, transforms, fillets, chamfers and shells (new faces such as a fillet's round have none). A host that keeps references to edges stores face names and resolves them to `edgeIndices` on the solid it fillets. |
-| Features | `fillet`, `chamfer` (all edges, one planar face's edges, or chosen edges by index: `{ edgeIndices }`, since 0.1.8), `shell` (one or more open faces); faces by outward normal, `outermost` to pick among parallel faces |
+| Features | `fillet`, `chamfer` (all edges, one planar face's edges, or chosen edges by index: `{ edgeIndices }`, since 0.1.8), `shell` (one or more open faces, or none: a closed cavity); since 0.1.14 asymmetric `chamfer` (`distance2` or `angle` from a reference face), outward `shell`, and `draft` (faces tilted about a neutral plane); faces by outward normal, `outermost` to pick among parallel faces, or `{ faceIndices }` (0.1.14) |
+| Sheets (`k.sheet`, 0.1.14) | Open surfaces with a handle type of their own, `ExactSheet`: `grid`, `fitPoints` (point cloud, with a `FitReport`), `nurbs`, `ruled`, `facesOf`, `stitch` (a solid when it closes, with a `StitchReport`), `fill`, `fillet` (round or flat blend between two surfaces), `thicken` (to a solid), `split` (a solid by a sheet), `trim` (a sheet by a solid), `translate`/`rotate`/`mirror`/`scale`, `area`, `bbox`, `topology`, `problems`, `tessellate`, `exportStep` (an open shell), and for faces of solids and sheets `nurbsOf` and `curvatureAt` |
+| Sheet metal (`k.sheetMetal`, 0.1.14) | `fold`, `flange`, `bends` (also of imported parts), `unfold`, `flatPattern` (flat solid, outline, bend lines with angle, radius, allowance and direction), `flatPatternDxf`, `bendAllowance`, `bendDeduction`; K-factor as a number, `'din6935'`, a table over radius / thickness or by radius |
 | Measures | `volume`, `area`, `bbox` (exact, see below), `massProperties` (centroid, inertia, principal moments/axes), `isValid`, `solidCount`, `components` |
 | Exchange | `tessellate` (positions, vertex normals, indices), `exportStl` (binary), `exportStep` (one solid, or since 0.1.10 a list of `{ solid, name, color }` bodies, each written under its own name and colour in one product named by `{ product }`), `importStep` (exact, lenient, bodies joined), `importStepBodies` (exact, strict, one solid per body, since 0.1.11 with each body's place in the product structure, since 0.1.12 with placed copies of repeated parts; below); since 0.1.12 `exportStep` bodies with a `placement` are written as an assembly |
 | Runtime | `memory`, `scope`, `name`, `version`, `licence` (`MIT AND Apache-2.0`); on the SMLib kernel (`SmlibKernel`) also `setGuardSeconds`, `guardSeconds`, `maxMemoryBytes` |
@@ -119,6 +121,18 @@ twisted quads into non-planar faces SMLib could not stitch ("The polyhedron face
 437 long multi-section lofts in CrispCAD's catalog cross-check), and kept near-identical planes
 as overlapping faces (a hexagonal frustum's area 81,727 mm² instead of 47,342).
 
+**Sheets are not solids** (0.1.14). An `ExactSheet` passed where a solid is expected is an
+`invalid-input` error ("This is an open sheet, not a solid"), as is a solid where a sheet is
+expected; `stitch` says which of the two it returns (`kind`), and the strict STEP import still
+refuses files that hold a sheet. `fitPoints` fits any cloud, also one that is no height field:
+read its `report.maxDistance`. `stitch` closes no gap wider than its tolerance and counts the edges
+it left open.
+
+**Sheet metal** works on solids of constant thickness. Inside radii start at 0.11 mm. A fold or
+flange keeps its K-factor with the bend (not through STEP), and unfolding takes it by default,
+otherwise 0.44. The flat pattern lies on the XY plane, its longer side along X, starting at the origin;
+the DXF has the cut contour on the layer OUTLINE and the bend lines on BEND_UP and BEND_DOWN.
+
 Errors are `ExactKernelError` with `code`:
 
 - `invalid-input`: malformed requests, rejected before the kernel runs;
@@ -137,6 +151,9 @@ Nothing falls back to a mesh.
 | `tests/topology.test.ts` | Box and cylinder topology (adjacency, lengths, circle data, samples); face names through cut, move and fillet; fillet and chamfer of chosen edges against closed forms (1e-9); bad indices refused as `invalid-input`. |
 | `tests/kernel.test.ts` | Fillet, chamfer, shell, cylinder-rim fillet against closed forms (1e-8); mass properties, path profiles, loft, sweep, split, components, mirror, STL; malformed input and kernel failures; recovery afterwards. |
 | `tests/bbox.test.ts` | `bbox` of spheres, tori, cylinders, cones and ellipsoids turned about six axes against closed forms (1e-9 of the size; ellipsoids 1e-7), and of a turned hemisphere. |
+| `tests/draft-shell-sweep.test.ts` | Drafted blocks, pins and holes against the exact prismatoid and cone volumes (1e-12); asymmetric chamfers; outward shells (sharp and round, open and closed); sweeps along arcs, lines with arcs, splines and rational curves (Pappus), scaled, twisted and anchored; NURBS path profiles; refusals by code |
+| `tests/sheet-metal.test.ts` | A 100 x 60 x 2 plate with two 25 mm flanges (radius 3, K 0.44): 152.18937949592838 mm flat, two bends, both volumes; folds and back; a part read from STEP with every K-factor form; DXF layers, units and handles; refusals |
+| `tests/sheets.test.ts` | Sheets against closed forms: grids, clouds with an outlier, NURBS round trip of a sphere, curvature, ruled, filled, thickened, stitched open and closed, blended, split and trimmed; sheets and solids never pass for each other; results leave `scope` alive |
 | `tests/polyhedra.test.ts` | Loft polyhedra as CrispCAD lowers them (six-decimal points, hull for convex ones): the chandelier canopy frustum and 4-section 10/12/16-gon rollers 30 mm to 10 m long against closed-form volume and area (1e-6); non-planar polyhedron faces; hull closure, planarity, Euler characteristic and budget. |
 | `tests/no-font.test.ts` | The bundle's font module is empty; `text` is `unsupported`; fillet + shell + STEP round trip still work. |
 | `tests/limits.test.ts` | `maxMemoryBytes` (80 MiB) ends a 261,124-triangle tessellation with an out-of-memory error without growing past it, and the kernel builds afterwards; `guardSeconds`; one ceiling per process; the shipped module is the pinned build. |
@@ -153,6 +170,15 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.14**: draft, sheet metal and surfaces, and the options that go with them; existing calls give
+  the same results.
+  - `draft(solid, faces, angle, { origin, normal })`; `chamfer(..., { reference, distance2 | angle })`;
+    `shell(..., { direction: 'outward', corners })`; `{ faceIndices }` wherever faces are chosen.
+  - `sweep` along a `CurvePath` (lines, arcs, splines, NURBS) with `up`, `twist`, `scale`, `anchor`,
+    `orient` and `corners`; path profiles take NURBS segments and spline end tangents.
+  - `k.sheetMetal` and `k.sheet` (see the table above), types in `dist/sheets.d.ts`.
+  - The WebAssembly module, the licences and `BUILD-PROVENANCE.json` are those of 0.1.13: the bundle
+    holds more of the same smlibwasm 0.6.2 sources, all listed in `dist/bundle-inputs.json`.
 - **0.1.13**: `nameFaces` copies the solid once instead of once per named face, so its time no
   longer grows with the square of the face count (a 276-face part: 32.6 s before, 0.16 s now; 645
   faces: 0.45 s). Same names, same interface: null keeps a face's name, `''` takes it off, and the

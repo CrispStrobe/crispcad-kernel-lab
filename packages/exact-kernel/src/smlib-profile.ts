@@ -5,23 +5,32 @@
 // sketch lowering (src/modeling/backends/smlib/nativeLowerer.ts, SKETCH_STEPS).
 import { ExactKernelError, type ExactProfileOps, type PathSegment, type Vec2 } from './exact-kernel.ts';
 import { call, profileOf, sketchOf, type Smlib } from './smlib-context.ts';
+import { nurbsEdge, splineEdge } from './smlib-curves.ts';
 import { outlineCrossing, type OutlinePoint } from './outline.ts';
 import { finite, invalid, positive } from './validate.ts';
 
 type Edge = InstanceType<Smlib['Edge']>;
 const xyz = (p: Vec2): [number, number, number] => [p[0], p[1], 0];
 
+/** Where a segment ends: a spline's last point, a (clamped) NURBS curve's last control point. */
+function segmentEnd(s: PathSegment, point: (what: string, p: Vec2) => Vec2): Vec2 {
+  if (s.kind === 'spline') return point('Spline point', s.through.at(-1) ?? invalid('A spline needs at least one point.'));
+  if (s.kind === 'nurbs') return point('NURBS point', s.points?.at(-1) ?? invalid('A NURBS curve needs control points.'));
+  return point('Path point', s.to);
+}
+
 function pathEdges(sm: Smlib, start: Vec2, segments: readonly PathSegment[]): Edge[] {
   let at = start;
   const edges: Edge[] = [];
   const point = (what: string, p: Vec2) => { if (!Array.isArray(p) || p.length !== 2) invalid(`${what} must be a 2D point.`); finite(what, p[0], p[1]); return p; };
   for (const s of segments) {
-    const to = s.kind === 'spline' ? point('Spline point', s.through.at(-1) ?? invalid('A spline needs at least one point.')) : point('Path point', s.to);
+    const to = segmentEnd(s, point);
     if (s.kind === 'line') edges.push(sm.Line(xyz(at), xyz(to)));
     else if (s.kind === 'arc') edges.push(sm.ThreePointArc(xyz(at), xyz(point('Arc point', s.via)), xyz(to)));
     else if (s.kind === 'radiusArc') { finite('Arc radius', s.radius); edges.push(sm.RadiusArc(xyz(at), xyz(to), s.radius)); }
     else if (s.kind === 'sagittaArc') { finite('Arc sagitta', s.sagitta); edges.push(sm.SagittaArc(xyz(at), xyz(to), s.sagitta)); }
-    else if (s.kind === 'spline') edges.push(sm.Spline(xyz(at), ...s.through.map(p => xyz(point('Spline point', p)))));
+    else if (s.kind === 'spline') edges.push(splineEdge(sm, xyz(at), s.through.map(p => xyz(point('Spline point', p))), [s.startTangent, s.endTangent].map(t => t && xyz(point('Spline tangent', t)))));
+    else if (s.kind === 'nurbs') edges.push(nurbsEdge(sm, xyz(at), { ...s, points: s.points.map(p => xyz(point('NURBS point', p))) }));
     else invalid(`Unknown path segment kind '${(s as { kind: string }).kind}'.`);
     at = to;
   }

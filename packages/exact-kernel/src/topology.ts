@@ -7,7 +7,7 @@
 // which faces each edge bounds. Edge indices are positions in `part.edges()`, the list `fillet` and
 // `chamfer` take with `{ edgeIndices }`; they hold for this solid only, so a host that stores a
 // reference to an edge stores names (e.g. the names of its two faces) and resolves them anew.
-import type { Edge, Face, Nurbs, Part, Vector } from '@classcad/smlibwasm';
+import type { Edge, Face, Nurbs, Part, Shell, Vector } from '@classcad/smlibwasm';
 import type { ExactEdgeInfo, ExactFaceInfo, ExactTopology, Vec3 } from './exact-kernel.ts';
 
 type P3 = [number, number, number];
@@ -62,7 +62,7 @@ function samples(edge: Edge, kind: string): P3[] {
 }
 
 /** The faces and edges of `part` (see the file header). */
-export function topologyOf(part: Part): ExactTopology {
+export function topologyOf(part: Part | Shell): ExactTopology {
   const faceList = [...part.faces()], index = new Map<string, number>();
   const faces: ExactFaceInfo[] = faceList.map((face, i) => {
     index.set(id(face), i);
@@ -101,7 +101,7 @@ export function namedFaces(part: Part, names: readonly (string | null)[]): Part 
 }
 
 /** The edges of `part` at these indices of `part.edges()` (distinct, in range). */
-export function edgesAt(part: Part, indices: readonly number[]): Edge[] {
+export function edgesAt(part: Part | Shell, indices: readonly number[]): Edge[] {
   const all = [...part.edges()];
   if (!indices.length) throw new RangeError('Select at least one edge.');
   if (new Set(indices).size !== indices.length) throw new RangeError('Each edge may be selected once.');

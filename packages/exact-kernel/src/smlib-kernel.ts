@@ -16,7 +16,7 @@
 // lazily in createSmlibKernel and never at module load.
 import {
   ExactKernelError,
-  type BoundingBox, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type TriangleMesh, type Vec3,
+  type BoundingBox, type ChamferOptions, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type TriangleMesh, type Vec3,
 } from './exact-kernel.ts';
 import { readStepStructure } from './step-structure.ts';
 import { placedCopy, type CopySignature } from './rigid-fit.ts';
@@ -25,8 +25,11 @@ import { compatibleSections, originOrders, type LoftPairing, type P3 } from './c
 import { exactBoundingBox } from './bbox.ts';
 import { planarFaces } from './polytope.ts';
 import { createProfileOps } from './smlib-profile.ts';
+import { sweepAlong } from './smlib-curves.ts';
+import { createSheetOps } from './smlib-sheets.ts';
+import { createSheetMetalOps } from './smlib-sheetmetal.ts';
 import { edgesAt, namedFaces, topologyOf } from './topology.ts';
-import { finite, invalid, positive, symmetricEigen, unitVector, vertexNormals } from './validate.ts';
+import { finite, invalid, point, positive, symmetricEigen, unitVector, vertexNormals } from './validate.ts';
 
 /** Default display tessellation: 0.01 mm chord, 10 degrees. */
 export const SMLIB_MESH_TOLERANCE = 0.01;
@@ -330,7 +333,8 @@ function curveCentroid(edges: readonly Edge[]): P3 {
   return [c[0] / len, c[1] / len, c[2] / len];
 }
 
-function sweeps({ sm, solid }: Ctx): Pick<ExactKernel, 'extrude' | 'revolve' | 'loft' | 'sweep'> {
+function sweeps(ctx: Ctx): Pick<ExactKernel, 'extrude' | 'revolve' | 'loft' | 'sweep'> {
+  const { sm, solid } = ctx;
   return {
     extrude(p, height) { positive('Extrusion height', height); return call('extrude', () => solid('extrude', sm.extrude(sketchOf(p), height))); },
     revolve(p, degrees) {
@@ -369,15 +373,7 @@ function sweeps({ sm, solid }: Ctx): Pick<ExactKernel, 'extrude' | 'revolve' | '
         return solid('loft', sm.loft(profiles, { ruled }));
       }));
     },
-    sweep(p, rail) {
-      if (!Array.isArray(rail) || rail.length < 2) invalid('A sweep rail needs at least two points.');
-      for (const q of rail) finite('Sweep rail points', ...q);
-      return call('sweep', () => sm.scope(() => {
-        const points = rail.map(vec);
-        const path = points.length === 2 ? sm.Line(points[0], points[1]) : sm.Polyline(points);
-        return solid('sweep', sm.sweep(sketchOf(p), path));
-      }));
-    },
+    sweep: (p, rail, options = {}) => sweepAlong(ctx, p, rail, options),
   };
 }
 
@@ -410,8 +406,8 @@ function booleansAndTransforms({ sm, solid }: Ctx): Pick<ExactKernel, 'union' | 
   };
 }
 
-function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'topology' | 'nameFaces'> {
-  const { sm, solid, face } = ctx;
+function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'draft' | 'topology' | 'nameFaces'> {
+  const { sm, solid, face, faces } = ctx;
   const edgesOf = (part: Part, selector: EdgeSelector) => {
     if (selector === 'all') return part.edges();
     if (selector && typeof selector === 'object' && 'edgeIndices' in selector) {
@@ -420,15 +416,30 @@ function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 
     }
     return face(part, selector as FaceSelector).edges();
   };
-  const isSelector = (v: unknown): v is Vec3 | FaceSelector => (Array.isArray(v) && typeof v[0] === 'number') || (!!v && typeof v === 'object' && 'faceNormal' in v);
   return {
     fillet: (s, radius, edges = 'all') => {
       positive('Fillet radius', radius);
       return call('fillet', () => solid('fillet', sm.fillet(edgesOf(partOf(s), edges), radius)));
     },
-    chamfer: (s, distance, edges = 'all') => {
+    chamfer: (s, distance, edges = 'all', options) => {
       positive('Chamfer distance', distance);
-      return call('chamfer', () => solid('chamfer', sm.chamfer(edgesOf(partOf(s), edges), distance)));
+      if (options) checkBevel(options);
+      return call('chamfer', () => {
+        const part = partOf(s), chosen = edgesOf(part, edges);
+        if (!options) return solid('chamfer', sm.chamfer(chosen, distance));
+        return solid('chamfer', sm.chamfer(chosen, distance, { length2: options.distance2 ?? null, angle: options.angle ?? null, reference: faces(part, options.reference) }));
+      });
+    },
+    draft: (s, selected, angle, neutral) => {
+      finite('Draft angle', angle);
+      if (angle === 0 || Math.abs(angle) >= 90) invalid('The draft angle must lie between -90 and 90 degrees and not be 0.');
+      const n = unitVector('Pull direction', neutral?.normal);
+      const origin = point('Neutral plane origin', neutral.origin);
+      return call('draft', () => {
+        const part = partOf(s), chosen = faces(part, selected);
+        if (!chosen.length) invalid('Select at least one face.');
+        return solid('draft', sm.draft(part, chosen, angle, new sm.Plane(vec(origin), undefined, n)));
+      });
     },
     topology: (s): ExactTopology => call('topology', () => sm.scope(() => topologyOf(partOf(s)))),
     nameFaces: (s, names) => {
@@ -437,16 +448,25 @@ function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 
         try { return solid('named', namedFaces(partOf(s), names)); } catch (error) { if (error instanceof RangeError) invalid(error.message); throw error; }
       });
     },
-    shell: (s, thickness, openFaces) => {
+    shell: (s, thickness, openFaces = [], options = {}) => {
       positive('Shell thickness', thickness);
-      const selectors = openFaces === undefined ? [] : isSelector(openFaces) ? [openFaces] : [...openFaces as readonly (Vec3 | FaceSelector)[]];
+      const { direction = 'inward', corners } = options;
+      if (direction !== 'inward' && direction !== 'outward') invalid("The shell direction must be 'inward' or 'outward'.");
+      if (corners !== undefined && corners !== 'round' && corners !== 'sharp') invalid("Shell corners must be 'round' or 'sharp'.");
       return call('shell', () => {
-        const part = partOf(s);
-        const open = selectors.map(sel => face(part, sel));
-        return solid('shell', sm.shell(part, -thickness, open.length ? open : null));
+        const part = partOf(s), open = faces(part, openFaces);
+        return solid('shell', sm.shell(part, thickness, open.length ? open : null, { outward: direction === 'outward', corners: corners ?? null }));
       });
     },
   };
+}
+
+/** The options of an asymmetric chamfer: one of distance2 and angle, with a reference face. */
+function checkBevel(options: ChamferOptions): void {
+  if ((options.distance2 === undefined) === (options.angle === undefined)) invalid('An asymmetric chamfer takes either distance2 or angle.');
+  if (options.distance2 !== undefined) positive('Chamfer distance2', options.distance2);
+  if (options.angle !== undefined && !(options.angle > 0 && options.angle < 90)) invalid('The chamfer angle must lie between 0 and 90 degrees.');
+  if (!options.reference) invalid('An asymmetric chamfer needs the reference face its distance is measured on.');
 }
 
 function measures({ sm }: Ctx): Pick<ExactKernel, 'volume' | 'area' | 'bbox' | 'massProperties' | 'isValid' | 'solidCount' | 'components'> {
@@ -754,6 +774,8 @@ export async function createSmlibKernel(options: SmlibLoadOptions = {}): Promise
     ...sweeps(ctx),
     ...booleansAndTransforms(ctx),
     ...features(ctx),
+    sheet: createSheetOps(ctx, tolerances),
+    sheetMetal: createSheetMetalOps(ctx),
     ...measures(ctx),
     ...exchange(ctx),
     memory: (): KernelMemory => { const m = sm.memoryUsage(); return { used: m.used, heap: m.heap, handles: m.handles }; },
