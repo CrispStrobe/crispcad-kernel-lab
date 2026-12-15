@@ -241698,7 +241698,7 @@
         "compost bay",
         "curing bay",
         "push wall",
-        "lego blocks",
+        "interlocking concrete blocks",
         "green waste",
         "composting",
         "recycling",
@@ -241716,7 +241716,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/recycling-facility/compost-curing-bay.kcad.ts",
       "preview": "/assets/recycling-facility-compost-curing-bay.png",
-      "sourceSha256": "eda565135c5d742de4e7b36284efa626b3d96ea04545700d6b61cfb9f0bafaaa",
+      "sourceSha256": "c3266b94287eb7deabbee3c0d63c18becf2b4a836567c2d979b3e501a10d839c",
       "triangleBudget": 4200,
       "params": [
         {
@@ -248559,7 +248559,7 @@
         "garden waste",
         "push wall",
         "concrete blocks",
-        "lego blocks",
+        "interlocking concrete blocks",
         "compost",
         "organics",
         "recycling",
@@ -248577,7 +248577,7 @@
       "license": "CC0-1.0",
       "source": "catalog/kits/recycling-facility/garden-waste-tipping-floor.kcad.ts",
       "preview": "/assets/recycling-facility-garden-waste-tipping-floor.png",
-      "sourceSha256": "6e428fb2fc7005e306bb94c2b81c2e50f486dbbb7dbf64593d86dd3ad3768fe0",
+      "sourceSha256": "b1ef0d88d13ed1249c86155255975bc6651b8f61783a26ffb4b883c1bfa75234",
       "triangleBudget": 5600,
       "params": [
         {

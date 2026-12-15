@@ -15,7 +15,7 @@ meta({
   license: 'CC0-1.0',
   title: "Garden-waste tipping floor",
   description: "Three-bay garden-waste tipping floor at about real size: concrete slab, studded interlocking push-wall blocks, open-fronted bays of grass and leaves, hedge clippings and branches with logs, hazard-striped wall ends, colour-coded bay signs and a grated drainage channel. Material controls: wall blocks, floor slab, green waste, branches and logs; full, half or empty bays. depot, freshConcrete, autumn and weathered presets.",
-  tags: ['tipping floor', 'tipping bay', 'green waste', 'garden waste', 'push wall', 'concrete blocks', 'lego blocks', 'compost', 'organics', 'recycling', 'waste management', 'household recycling centre', 'low poly', 'scene prop'],
+  tags: ['tipping floor', 'tipping bay', 'green waste', 'garden waste', 'push wall', 'concrete blocks', 'interlocking concrete blocks', 'compost', 'organics', 'recycling', 'waste management', 'household recycling centre', 'low poly', 'scene prop'],
   kit: "recycling-facility",
   category: 'prop',
   origin: 'base',

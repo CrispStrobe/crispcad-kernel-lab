@@ -54,7 +54,7 @@ const CATALOG: Record<CatalogVersion, CatalogCandidate[]> = {
   ],
   'v0.5': [
     { slug: 'parametric-mug', recommended: true },
-    { slug: 'parametric-lego-brick', recommended: false },
+    { slug: 'parametric-brick', recommended: false },
     { slug: 'parametric-phone-case', recommended: false },
     { slug: 'so100', recommended: false },
   ],

@@ -15,7 +15,7 @@ meta({
   license: 'CC0-1.0',
   title: "Compost curing bay",
   description: "Three-sided compost curing bay at about real size: staggered interlocking precast concrete push-wall blocks with studs, a sloping compost heap spilling out of the open front, two long-stem temperature probes with dial heads, a perforated aeration pipe and a numbered bay board. Stage choice (curing heap, empty bay). Material controls: concrete blocks, compost, steel probes and pipe, signage. greenWaste, matureCompost and weathered presets.",
-  tags: ['compost bay', 'curing bay', 'push wall', 'lego blocks', 'green waste', 'composting', 'recycling', 'materials recovery', 'waste management', 'low poly', 'scene prop'],
+  tags: ['compost bay', 'curing bay', 'push wall', 'interlocking concrete blocks', 'green waste', 'composting', 'recycling', 'materials recovery', 'waste management', 'low poly', 'scene prop'],
   kit: "recycling-facility",
   category: 'prop',
   origin: 'base',
