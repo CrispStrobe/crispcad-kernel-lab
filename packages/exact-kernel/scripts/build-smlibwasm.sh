@@ -27,7 +27,8 @@ set -eu
 SMLIBPY_REPO=https://github.com/awv-informatik/smlibpy.git
 SMLIBPY_COMMIT=a6320aa21df7c7fa4980e10ed5a94f5bcd94ce65   # tag v0.6.2 (npm provenance names it)
 USD_BREP_REPO=https://github.com/NVIDIA-Omniverse/usd-brep.git
-USD_BREP_COMMIT=c9c5979f04cea8c38213004d4f04df0dcfb40d05  # v0.6.2's third_party/usd-brep submodule
+USD_BREP_COMMIT=9701dd0cf4b8f4fe379290b3032e9407deb220df  # usd-brep v1.0.2 (smlibpy v0.6.2 pins 1.0.0, c9c5979)
+USD_BREP_PINNED_BY_SMLIBPY=c9c5979f04cea8c38213004d4f04df0dcfb40d05
 EMSDK_REPO=https://github.com/emscripten-core/emsdk.git
 EMSDK_VERSION=6.0.12                                       # smlibpy's release.yml, job "npm"
 EMSDK_COMMIT=35ff8a6d150541276abbc6bae512ca90bcfbe220      # emsdk tag 6.0.12
@@ -67,9 +68,20 @@ fetch() { # repo commit dir
 echo "== sources: smlibpy $SMLIBPY_COMMIT, usd-brep $USD_BREP_COMMIT"
 fetch "$SMLIBPY_REPO" "$SMLIBPY_COMMIT" "$SRC"
 pinned=$(git -C "$SRC" ls-tree HEAD third_party/usd-brep | awk '{print $3}')
-[ "$pinned" = "$USD_BREP_COMMIT" ] || { echo "smlibpy pins usd-brep $pinned, this script $USD_BREP_COMMIT" >&2; exit 1; }
+[ "$pinned" = "$USD_BREP_PINNED_BY_SMLIBPY" ] || { echo "smlibpy pins usd-brep $pinned, expected $USD_BREP_PINNED_BY_SMLIBPY" >&2; exit 1; }
 rmdir "$SRC/third_party/usd-brep" 2>/dev/null || true
 fetch "$USD_BREP_REPO" "$USD_BREP_COMMIT" "$SRC/third_party/usd-brep"
+
+# smlibpy's kernel patches are copies of usd-brep 1.0.0 files. They are replaced by the same changes rebased onto
+# 1.0.2: kernel-patches/<dir>_<sub>_<file>.patch is a diff against that file of 1.0.2, and the patched copy goes where
+# smlibpy's CMakeLists.txt takes them from (third_party/patches/<dir>/<sub>/<file>). See kernel-patches/README.md.
+echo "== kernel patches rebased onto usd-brep 1.0.2 ($(ls "$HERE/../kernel-patches"/*.patch | wc -l | tr -d ' ') files)"
+rm -rf "$SRC/third_party/patches/SMLib" "$SRC/third_party/patches/SM_API"
+for patch in "$HERE/../kernel-patches"/*.patch; do
+  file=$(head -1 "$patch" | sed 's|^--- a/||')
+  mkdir -p "$SRC/third_party/patches/$(dirname "$file")"
+  patch -s -o "$SRC/third_party/patches/$file" "$SRC/third_party/usd-brep/source/$file" <"$patch" || { echo "$patch does not apply" >&2; exit 1; }
+done
 
 echo "== Emscripten $EMSDK_VERSION in $EMSDK_DIR"
 if [ ! -d "$EMSDK_DIR/.git" ]; then
@@ -119,7 +131,7 @@ cp "$SRC/third_party/usd-brep/LICENSE" "$OUT/LICENSE.usd-brep"
 printf '{ "smlibpy": "%s", "usd-brep": "%s", "emsdk": "%s", "emscriptenRelease": "%s", "builtAt": "%s", "host": "%s" }\n' \
   "$SMLIBPY_COMMIT" "$USD_BREP_COMMIT" "$EMSDK_VERSION" "$EMSCRIPTEN_RELEASE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uname -sm)" >"$OUT/.source-build.json"
 
-echo "== compare with BUILD-PROVENANCE.json (the files of @classcad/smlibwasm@0.6.2 on npm)"
+echo "== compare with BUILD-PROVENANCE.json (the files of this build, pinned when it was released)"
 status=0
 node "$HERE/smlibwasm-provenance.mjs" "$OUT" || status=3
 echo "built tree: $OUT"

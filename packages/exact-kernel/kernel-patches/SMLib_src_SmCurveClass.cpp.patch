@@ -1,0 +1,42 @@
+--- a/SMLib/src/SmCurveClass.cpp
++++ b/SMLib/src/SmCurveClass.cpp
+@@ -1,3 +1,15 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmCurveClass.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   sm_SetDoFilletingGeometry gives an edge of the fillet Brep the curve of the edge it coincides
++//   with and deleted the edge's own curve. Where that curve is the one being classified (the
++//   corners of set-back fillets merge a fillet edge's own curve into the faces it lies on,
++//   SmFilletCorner::InsertIntersectionTopology), the classification went on with it after it was
++//   freed (AddressSanitizer: a read of freed memory in SmCurveClassification::MergeInterval), and
++//   every set-back corner killed the process. Such a curve is now handed to the classification,
++//   which frees it when it is done with it.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -17249,11 +17261,19 @@
+ //          pThisEdgeCurve = NULL ;
+ //        } // end pThisMidE is part of a CEdge check
+ 
++      // smlibpy patch: when the curve classified is ThisEdge->Curve itself (not a curve of its own), the
++      // classification goes on with it after this call: it takes the old curve over instead of the edge
++      // deleting it now (it was read after it was freed in SmCurveClassification::MergeInterval).
++      // (the edge owns its curve, so the classification does not)
++      const SmBoolean bClassifiesEdgeCurve = rThisCurveClass.GetCurve() == pThisEdgeCurve ;
++
+       // Set ThisEdge->Curve from OtherEdge->Curve Copy
+-      pThisMidEdge->SetCurve(pOtherEdgeCurveCopy, // in : New Curve for Edge
+-                             TRUE,                // in : TRUE = delete Old Curve, FALSE=don't, default:[FALSE]
+-                             TRUE,                // in : TRUE = Signal DBGWarn when saving new curve over old, FALSE=don't, default:[TRUE]
+-                             TRUE) ;              // in : TRUE = delete all UVTrimCurves, FALSE=don't, default:[TRUE]
++      pThisMidEdge->SetCurve(pOtherEdgeCurveCopy,      // in : New Curve for Edge
++                             !bClassifiesEdgeCurve,    // in : TRUE = delete Old Curve, FALSE=don't, default:[FALSE] // smlibpy patch
++                             TRUE,                     // in : TRUE = Signal DBGWarn when saving new curve over old, FALSE=don't, default:[TRUE]
++                             TRUE) ;                   // in : TRUE = delete all UVTrimCurves, FALSE=don't, default:[TRUE]
++      if ( bClassifiesEdgeCurve )
++        { rThisCurveClass.SetIsCurveOwned( TRUE ) ; } // smlibpy patch: the classification frees it
+      pOtherEdgeCurveCopy->SetOwner(pThisMidEdge) ; 
+      pThisEdgeCurve = pOtherEdgeCurveCopy ;
+ 

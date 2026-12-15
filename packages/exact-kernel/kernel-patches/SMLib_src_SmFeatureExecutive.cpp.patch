@@ -1,0 +1,26 @@
+--- a/SMLib/src/SmFeatureExecutive.cpp
++++ b/SMLib/src/SmFeatureExecutive.cpp
+@@ -1,3 +1,14 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmFeatureExecutive.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original (see
++// third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmFeatureExecutive::ExtSurfaceRebuild tests smlibpy's deadline (SMLIBPY_DEADLINE_ER in
++//   third_party/patches/SMLib/inc/SmMessages.h) before it extends the surface of each face along the
++//   void. It goes on after a failed Boolean, so once the deadline had passed (the Booleans fail at
++//   once then) it still extended every remaining surface, seconds each for the enclosure example's
++//   remove_fillets(partial=True); past the deadline the rebuild fails as a failed rebuild does
++//   (SmFeature::BuildPatch deletes the patch and goes on to the next loop).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -1991,6 +2002,8 @@
+ 
+     for ( ii = 0; ii < sFaces.GetSize(); ii++ )
+     {
++        SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+         // loop locals
+         SmFace    *pFace = sFaces[ii];
+         SmSurface *pNewSurf = NULL;

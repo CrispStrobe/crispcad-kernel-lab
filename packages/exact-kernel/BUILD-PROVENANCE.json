@@ -1,5 +1,5 @@
 {
-  "$comment": "Provenance of the smlibwasm build this package bundles. scripts/build-smlibwasm.sh rebuilds the package tree from these sources; scripts/build.mjs refuses to bundle any file whose sha256 differs from `files`; scripts/release.sh builds from source and checks the result against `files` and against the npm tarball. See BUILD-WASM.md.",
+  "$comment": "Provenance of the smlibwasm build this package bundles. scripts/build-smlibwasm.sh rebuilds the package tree from these sources; scripts/build.mjs refuses to bundle any file whose sha256 differs from `files`; scripts/release.sh builds from source and checks the result against `files`. Since 0.1.15 the kernel is USD BRep 1.0.2 with smlibpy's kernel patches rebased onto it, so the module is no longer the npm package's: only the files that do not depend on the kernel (the loader, the JavaScript) still equal it.",
   "package": "@classcad/smlibwasm",
   "version": "0.6.2",
   "sources": {
@@ -12,9 +12,11 @@
     },
     "usd-brep": {
       "repository": "https://github.com/NVIDIA-Omniverse/usd-brep",
-      "commit": "c9c5979f04cea8c38213004d4f04df0dcfb40d05",
+      "tag": "v1.0.2",
+      "commit": "9701dd0cf4b8f4fe379290b3032e9407deb220df",
       "licence": "Apache-2.0",
-      "provides": "SMLib, SM_API, SmPyLib (smlibpy v0.6.2 third_party/usd-brep submodule)"
+      "provides": "SMLib, SM_API, SmPyLib",
+      "pinnedBySmlibpy": "c9c5979f04cea8c38213004d4f04df0dcfb40d05 (1.0.0), which smlibpy v0.6.2's third_party/usd-brep submodule names; the build checks that and uses 1.0.2 instead"
     },
     "emsdk": {
       "repository": "https://github.com/emscripten-core/emsdk",
@@ -27,6 +29,13 @@
     "typescript": {
       "version": "5.9.3",
       "why": "smlibpy js/package-lock.json; compiles js/src to dist (npm run build: tsc -p tsconfig.build.json && node scripts/declarations.mjs)"
+    },
+    "kernelPatches": {
+      "path": "kernel-patches/ (one diff per file against usd-brep 1.0.2; the build writes the patched copies where smlibpy's CMakeLists.txt takes them from)",
+      "from": "smlibpy v0.6.2 third_party/patches (copies of usd-brep 1.0.0 files, MIT/Apache-2.0, by AWV Informatik AG)",
+      "rebasedOnto": "usd-brep v1.0.2",
+      "rebasedBy": "Claude (an AI model by Anthropic), working as an agent for the CrispCAD maintainer, on 2026-12-15; every conflict reviewed by hand, see kernel-patches/README.md",
+      "licence": "Apache-2.0 (each patched file keeps its notices and says what was changed)"
     }
   },
   "build": {
@@ -38,14 +47,13 @@
         "date": "2026-11-26",
         "host": "macOS arm64 (Apple M1)",
         "result": "every file in `files` byte-identical (the wasm and loader first, then the whole tree for the 0.1.5 release, built with ccache as the compiler launcher)"
+      },
+      {
+        "date": "2026-12-15",
+        "host": "Linux x86_64 (Ubuntu 24.04, 4 cores), the maintainer's build server",
+        "result": "0.1.15: wasm/smlibwasm.wasm is a new module (USD BRep 1.0.2 with the rebased patches); the other 118 files byte-identical to @classcad/smlibwasm 0.6.2 on npm; built twice from scratch (separate work directories), both times the same module (sha256 a90e1127694c0b2049c3e508c609dc42ffe7814d9c30fed7b26ad56e8a9d2668). Built by Claude (an AI model by Anthropic) as an agent for the CrispCAD maintainer."
       }
     ]
-  },
-  "npm": {
-    "tarball": "https://registry.npmjs.org/@classcad/smlibwasm/-/smlibwasm-0.6.2.tgz",
-    "integrity": "sha512-JDHQDdX13u1DiXJvNMfAWG7iyUVPpCVIL8Sfuw+p0CZq1E5sqN9VBFeuj+mEGbSFbZ+6/8ftRn6wnwlMWBu3SQ==",
-    "slsaProvenance": "npm attestations name .github/workflows/release.yml of awv-informatik/smlibpy at refs/tags/v0.6.2 (a6320aa2), run 40623359209",
-    "sameFiles": "every file in `files` has the same sha256 in the npm tarball; the tarball also holds fonts/OFL.txt, the licence of a font this package does not bundle"
   },
   "bundled": {
     "dist/smlibwasm.wasm": "wasm/smlibwasm.wasm, copied",
@@ -170,6 +178,7 @@
     "dist/worker.js": "e79a5f687cb7003aa8fbf90021f819ae3547a476561966618bb62b6dace3204a",
     "package.json": "22efab6be7f73f721b3577d6255a70bbb2891db3cbe2ff79aaca97dd05db3d52",
     "wasm/smlibwasm.mjs": "e8887c9732d0a411425e5047b86dd68de27ea4c40f2cd44ae69803e1aef20d8f",
-    "wasm/smlibwasm.wasm": "d00feb54a10da2c6b03e1f5d4af448954fa268512e13e3e394fc3797952c1a9e"
-  }
+    "wasm/smlibwasm.wasm": "a90e1127694c0b2049c3e508c609dc42ffe7814d9c30fed7b26ad56e8a9d2668"
+  },
+  "npmEquivalence": "none since 0.1.15: the module is built on USD BRep 1.0.2, which no published smlibwasm uses. @classcad/smlibwasm 0.6.2 (sha512-JDHQDdX13u1DiXJvNMfAWG7iyUVPpCVIL8Sfuw+p0CZq1E5sqN9VBFeuj+mEGbSFbZ+6/8ftRn6wnwlMWBu3SQ==) was the base of 0.1.5 to 0.1.14."
 }

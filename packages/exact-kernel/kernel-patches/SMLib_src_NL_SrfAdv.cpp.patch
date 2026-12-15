@@ -1,0 +1,46 @@
+--- a/SMLib/src/NL_SrfAdv.cpp
++++ b/SMLib/src/NL_SrfAdv.cpp
+@@ -1,3 +1,12 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/NL_SrfAdv.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   N_FillNSidedHole frees its local stack (N_EndNurbs) when it returns, and makes the knots it
++//   inserts into the surfaces it returns on the caller's stack of those surfaces. It never freed
++//   the local stack: the work arrays of every N-sided fill (SmBSplineSurface::CreateNSidedPatch,
++//   smlibpy's fill() of three or five and more sides) were lost, 0.1 to 1 MB per fill.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -19748,7 +19757,7 @@
+ 
+         if( ml GE 0 )
+         {
+-            error = N_SrfInsertKnots( surA[i], knm[0], NL_VDIR, surA[i], &SL, &SL );
++            error = N_SrfInsertKnots( surA[i], knm[0], NL_VDIR, surA[i], SS, SS ); /* smlibpy patch: SS, not &SL (see EXIT) */
+ 
+             if( error EQ NL_YES )
+                 NL_OUT;
+@@ -19756,7 +19765,7 @@
+ 
+         if( mr GE 0 )
+         {
+-            error = N_SrfInsertKnots( surA[b], knm[1], NL_UDIR, surA[b], &SL, &SL );
++            error = N_SrfInsertKnots( surA[b], knm[1], NL_UDIR, surA[b], SS, SS ); /* smlibpy patch: SS, not &SL (see EXIT) */
+ 
+             if( error EQ NL_YES )
+                 NL_OUT;
+@@ -19772,6 +19781,12 @@
+ 
+     EXIT:
+ 
++    /* smlibpy patch: free the local stack. Everything the function allocated for its work went on
++       SL, and nothing freed it: 0.1 to 1 MB per fill of three or five and more sides. The surfaces
++       it returns are on SS, with their control points and knots (N_CreateCoonsBoundaryCrvs puts
++       them there, and the knot insertion above now does too), so none of them is on SL. */
++    N_EndNurbs( &SL );
++
+     return (error);
+ } /* end N_FillNSidedHole */
+ 

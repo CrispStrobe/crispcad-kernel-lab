@@ -1,0 +1,347 @@
+--- a/SMLib/src/SmTopologyIntersector.cpp
++++ b/SMLib/src/SmTopologyIntersector.cpp
+@@ -1,3 +1,47 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmTopologyIntersector.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-21, last on 2026-10-23. Compiled in place
++// of the original (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmTopologyIntersector::IntersectTopology fails when SplitIntersectingProtoEdges reports
++//   SM_ERR_BAD_INTERSECTIONS (see the patched SmProtoTopology.cpp): a pair of ProtoEdges whose
++//   curves overlap in ways the split cannot take, as along a seam tangent to the other body.
++//   It ignored the status, and its other errors stay ignored.
++//   SmTopologyIntersector::DeleteFaces fails with SM_ERR_BAD_INTERSECTIONS before it deletes a
++//   shell Vertex whose Shell still owns Faceuses. DeleteVertex deletes such a Shell with the
++//   Vertex, and the Faces left in it were read later, when the Brep was edited or deleted:
++//   Sphere(1.5).rotate(Y, 90) - Cylinder(4, 10).rotate(X, 90).translate(0, -3.5, -2.504) (an
++//   end cap tangent to the sphere) read the freed Shell (AddressSanitizer) and crashed the process.
++//   SmTopologyIntersector::DeleteFaces deletes the shell Vertices whose Vertexuse names a vertex
++//   Shell that lists another Vertex before the others. Two Vertices of the deleted faces can end
++//   up in one vertex Shell, which DeleteVertex deletes with the Vertex it lists; the other
++//   Vertexuse then named the freed Shell, and deleting its Vertex read it (AddressSanitizer: a
++//   read of freed memory in SmVertexuse::GetShell): (Box(20, 16, 4) - Sphere(6).rotate(X,
++//   90).translate(1.4007, 0, -1.5863)) & Torus(6, 2.5).rotate(Y, 90).translate(7.5, 0, 10.5), a
++//   torus touching the plate at a point, killed the process.
++//   SmTopologyIntersector::ResolveIntersections fails when ResolveOverlappingProtoEdges reports
++//   SM_ERR_BAD_INTERSECTIONS: a group of overlapping ProtoEdges it cannot take out (see the
++//   patched SmProtoTopology.cpp). It ignored the status, and its other errors stay ignored.
++//   SmTopologyIntersector::IntersectInsertRelate deletes its ProtoTopologyManager, and the curves
++//   of its EdgeDefinitions (made for the imprint that does not come), when IntersectTopology or
++//   ResolveIntersections fails. It returned without, and the manager, its ProtoEdges,
++//   EdgeDefinitions and curves were never freed: about 450 kB per failed Boolean of the crossing
++//   holes above (the macOS leaks tool).
++//   SmTopologyIntersector::FixGaps takes the Edge that one Brep lost when it combined two Vertices
++//   out of the relations also when the other Brep lost none (it did only when both lost one): the
++//   marking of the common Edges in SmMerge::ManifoldBoolean read the deleted Edge.
++//   SmTopologyIntersector::ImprintIntersections and IntersectInsertRelate fail the Boolean
++//   (SM_ERR_BAD_INTERSECTIONS) when a failed imprint left an Edge without a Vertex at one end:
++//   the Boolean went on and read the missing Vertex.
++//   SmTopologyIntersector::IntersectTopology tests smlibpy's deadline (SMLIBPY_DEADLINE_ER in
++//   third_party/patches/SMLib/inc/SmMessages.h; changed on 2026-10-23) before each pair of faces it
++//   intersects and each pair of ProtoEdges it splits, where it already fails on a failed face
++//   intersection: a Boolean that takes too long fails before it edits either Brep.
++//   SmTopologyIntersector::CloseIntersectionLoop tests it when it starts and before each edge at the
++//   vertex it tries, where it already fails when an edge's intersection fails (before it relates or
++//   inserts anything; SmMerge::ManifoldBoolean ignores its failures and goes on with the next vertex).
++//   The gap closing of a Boolean of the enclosure example's patching spent seconds here in smlibwasm
++//   once the deadline had passed.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -10,6 +54,10 @@
+ 
+ #include <SmTopologyIntersector.h>
+ 
++#include <unordered_set>  // smlibpy patch: Shells that own Faceuses, in DeleteFaces
++
++static void sm_DeleteUnimprinted(SmProtoTopologyManager *& rpMgr);  // smlibpy patch (see below)
++
+ #ifndef __SMBREP_H__
+ #include <SmBrep.h>
+ #endif
+@@ -591,6 +639,39 @@
+     { pBrep->Dump(); }
+ #endif // SM_DEBUG_CODE
+ 
++  // smlibpy patch: the Shells that own Faceuses, found at the first shell Vertex
++  std::unordered_set<SmShell*> sFaceShells ;
++  SmBoolean bFaceShellsFound = FALSE ;
++
++  // smlibpy patch: delete first the shell Vertices whose Vertexuse names a vertex Shell that
++  // lists another Vertex's Vertexuse. The Boolean can leave two Vertices of the deleted faces in
++  // one vertex Shell (each Vertexuse names the Shell, the Shell lists one of them), and
++  // DeleteVertex deletes the Shell with the Vertex it lists: deleting that one first left the
++  // other's Vertexuse naming the freed Shell, which the next DeleteVertex read (AddressSanitizer:
++  // a read of freed memory in SmVertexuse::GetShell; the process crashed).
++  {
++    SmTArray<SmVertex*> sGuests(16), sOwners(sFacesVertices.GetSize()) ;
++    for ( ii = 0 ; ii < sFacesVertices.GetSize() ; ii++ )
++      {
++        SmVertex * pV = sFacesVertices[ii] ;
++        SmBoolean bGuest = FALSE ;
++        if ( pV->IsShellVertex() )
++          {
++            SmTArray<SmVertexuse*> sVUs ;
++            pV->GetVertexuses( sVUs ) ;
++            SmShell * pS = sVUs.GetSize() > 0 ? sVUs[0]->GetShell() : NULL ;
++            bGuest = pS != NULL && pS->IsVertexShell() && pS->GetVertex() != pV ;
++          }
++        if ( bGuest ) { sGuests.Add( pV ) ; } else { sOwners.Add( pV ) ; }
++      }
++    if ( sGuests.GetSize() > 0 )
++      {
++        sFacesVertices.ReSet() ;
++        for ( ii = 0 ; ii < sGuests.GetSize() ; ii++ ) { sFacesVertices.Add( sGuests[ii] ) ; }
++        for ( ii = 0 ; ii < sOwners.GetSize() ; ii++ ) { sFacesVertices.Add( sOwners[ii] ) ; }
++      }
++  }
++
+   // iter every vertex of every deleted face looking for ShellVertices to delete
+   for(ii=0; ii<sFacesVertices.GetSize(); ii++)
+     {
+@@ -616,6 +697,28 @@
+ #endif // SM_DEBUG_CODE
+             }
+ 
++          // smlibpy patch: DeleteVertex deletes the vertex's shell with it when the shell holds
++          // just this vertex. Faces the Boolean left pointing to such a shell would then point to
++          // freed memory (read when the Brep is edited or deleted): fail instead.
++          {
++            SmTArray<SmVertexuse*> sLiveCheckVUs ;
++            pV->GetVertexuses( sLiveCheckVUs ) ;
++            SmShell * pVShell = sLiveCheckVUs.GetSize() > 0 ? sLiveCheckVUs[0]->GetShell() : NULL ;
++            if ( pVShell != NULL && pVShell->IsVertexShell() )
++              {
++                if ( !bFaceShellsFound )
++                  {
++                    SmTArray<SmFaceuse*> sFUs ;
++                    pV->GetBrep()->GetFaceuses( sFUs ) ;
++                    for ( jj = 0 ; jj < sFUs.GetSize() ; jj++ )
++                      { sFaceShells.insert( sFUs[jj]->GetShell() ) ; }
++                    bFaceShellsFound = TRUE ;
++                  }
++                if ( sFaceShells.count( pVShell ) != 0 )
++                  { SER(SM_ERR_BAD_INTERSECTIONS) ; }
++              }
++          }
++
+           // delete the vertex from the Brep
+           SER(pV->GetBrep()->DeleteVertex(pV));
+         } // end vertex is a ShellVertex check
+@@ -712,22 +815,25 @@
+ 
+                     SER(m_pOther->CombineCoincidentVertices(pOtherV2,pOtherV1,pDeletedOtherEdge));
+                     RemoveRelationship(pV1,pOtherV1);
+-                    if (pDeletedBrepEdge && pDeletedOtherEdge)
++                    if (pDeletedBrepEdge && pDeletedOtherEdge
++                        && IsMatedPair( pDeletedBrepEdge, pDeletedOtherEdge ) )
++                      { RemoveRelationship(pDeletedBrepEdge,pDeletedOtherEdge); }
++                    else
+                       {
+                         // If these are not alreday a mated pair, then calling
+                         // RemoveRelationship() can leave the maps with different
+                         // sizes, and containing stale pointers.  [B460]
+-                        if ( IsMatedPair( pDeletedBrepEdge, pDeletedOtherEdge ) )
+-                          { RemoveRelationship(pDeletedBrepEdge,pDeletedOtherEdge); }
+-                        else
+-                          {
+-                            SmEdge *pMate = (SmEdge*)GetOtherMate( pDeletedBrepEdge );
+-                            if ( pMate != NULL )
+-                              { RemoveRelationship( pDeletedBrepEdge, pMate ); }
+-                            pMate  = (SmEdge*)GetBrepMate( pDeletedOtherEdge );
+-                            if ( pMate != NULL )
+-                              { RemoveRelationship( pMate, pDeletedOtherEdge ); }
+-                          }
++                        // smlibpy patch: also when only one of the Breps lost an Edge. Its
++                        // mate stayed in the maps, and the marking of the common Edges in
++                        // ManifoldBoolean read the deleted Edge (AddressSanitizer: a read of
++                        // freed memory in SmTopology::Mark; the shell of an L-shaped body in the
++                        // extended mode).
++                        SmEdge *pMate = pDeletedBrepEdge ? (SmEdge*)GetOtherMate( pDeletedBrepEdge ) : NULL;
++                        if ( pMate != NULL )
++                          { RemoveRelationship( pDeletedBrepEdge, pMate ); }
++                        pMate  = pDeletedOtherEdge ? (SmEdge*)GetBrepMate( pDeletedOtherEdge ) : NULL;
++                        if ( pMate != NULL )
++                          { RemoveRelationship( pMate, pDeletedOtherEdge ); }
+                       }
+                     rbModifiedTopology = TRUE;
+                     break; // V1 has gone away break out of loop and get another V1 and test it.
+@@ -1189,6 +1295,10 @@
+   // Intersect Topology
+   SmStatus eStat = this->IntersectTopology();
+ 
++  // smlibpy patch: free the ProtoTopologyManager before failing (it was never freed).
++  if (eStat != SM_SUCCESS)
++    { sm_DeleteUnimprinted(m_pProtoTopoMgr); }
++
+   // If that didn't work, quit before we mess up the Breps.
+   SER_MSG( eStat, _T("\nSmProtoExecutive: Failure returned from IntersectTopology().\n") );
+ 
+@@ -1213,6 +1323,10 @@
+   // Resolve Intersections
+   eStat = this->ResolveIntersections();
+ 
++  // smlibpy patch: free the ProtoTopologyManager before failing (it was never freed).
++  if (eStat != SM_SUCCESS)
++    { sm_DeleteUnimprinted(m_pProtoTopoMgr); }
++
+   // If that didn't work, quit before we mess up the Breps.
+   SER_MSG( eStat, _T("\nSmProtoExecutive: Failure returned from ResolveProtoTopology().\n") );
+ 
+@@ -1237,6 +1351,13 @@
+   // Imprint Intersections, now we'll modify the Breps.
+   eStat = this->ImprintIntersections();
+ 
++  // smlibpy patch: fail on a half-made Edge (see ImprintIntersections), after freeing the manager.
++  if (eStat == SM_ERR_BAD_INTERSECTIONS)
++    {
++      if(m_pProtoTopoMgr) { delete m_pProtoTopoMgr ; m_pProtoTopoMgr = NULL; }
++      SER( eStat );
++    }
++
+   // If that didn't work, inform the public
+   SE_MSG( eStat, _T("\nSmProtoExecutive: Error returned from ImprintIntersections().\n") );
+ 
+@@ -1275,6 +1396,31 @@
+ } // end SmTopologyIntersector::IntersectInsertRelate
+ 
+ /*******************************************************************//**
++PURPOSE: smlibpy patch: delete a ProtoTopologyManager whose intersections are not
++  imprinted (the Boolean failed before): the curves of its EdgeDefinitions too,
++  which only an imprint hands to the Breps.
++***********************************************************************/
++static void sm_DeleteUnimprinted(SmProtoTopologyManager *& rpMgr)
++{
++  if (rpMgr == NULL)
++    { return; }
++  SmTArray<SmProtoEdge*> sPEs = rpMgr->GetProtoEdges();
++  for (ULONG ii = 0; ii < sPEs.GetSize(); ii++)
++    {
++      if (sPEs[ii] == NULL)
++        { continue; }
++      SmTArray<SmEdgeDefinition*> sDefs = sPEs[ii]->GetEdgeDefinitions();
++      for (ULONG jj = 0; jj < sDefs.GetSize(); jj++)
++        {
++          if (sDefs[jj] != NULL)
++            { sDefs[jj]->Destruct(); }
++        }
++    }
++  delete rpMgr;
++  rpMgr = NULL;
++}
++
++/*******************************************************************//**
+ PURPOSE: Static helper: Return whether a PointClassificationType can be imprinted.
+ 
+ USAGE NOTES---- 
+@@ -1746,6 +1892,8 @@
+       // for every m_pBrep/m_pOther face pair - find and store coincidences and XSections
+       for ( jj=0; jj<lNumFaces2; jj++ )
+         {
++          SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+           SmFace *pF2 = sFaces2[jj];
+ 
+ #ifdef SM_DEBUG_CODE
+@@ -2135,10 +2283,16 @@
+       SmProtoEdge *pPE1 = rPEs[ii];
+       for(jj=ii+1;jj<rPEs.GetSize();jj++)
+         {
++          SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+           SmProtoEdge *pPE2 = rPEs[jj];
+ 
+           // Split intersecting ProtoEdges at the ProtoEdge/ProtoEdge XSect points
+-          m_pProtoTopoMgr->SplitIntersectingProtoEdges( pPE1, pPE2 );
++          // smlibpy patch: fail on SM_ERR_BAD_INTERSECTIONS; the other errors stay ignored.
++          //   m_pProtoTopoMgr->SplitIntersectingProtoEdges( pPE1, pPE2 );
++          SmStatus eSplitStat = m_pProtoTopoMgr->SplitIntersectingProtoEdges( pPE1, pPE2 );
++          if(eSplitStat == SM_ERR_BAD_INTERSECTIONS)
++            { SER(eSplitStat) ; }
+           rPEs = m_pProtoTopoMgr->GetProtoEdges();
+ 
+ #ifdef SM_DEBUG_CODE
+@@ -2292,6 +2446,10 @@
+ 
+   // Resolve OverlappingPEs
+   SmStatus sStatus = m_pProtoTopoMgr->ResolveOverlappingProtoEdges() ;
++  // smlibpy patch: fail on SM_ERR_BAD_INTERSECTIONS (see the patched SmProtoTopology.cpp); the
++  // other errors stay ignored.
++  if(sStatus == SM_ERR_BAD_INTERSECTIONS)
++    { SER(sStatus) ; }
+   SE_MSG(sStatus, _T( "Warning: problem in ResolveProtoTopology()" ) );
+   
+   // all done
+@@ -2304,6 +2462,28 @@
+ 
+ USAGE NOTES---- 
+ ***********************************************************************/
++/*******************************************************************//**
++PURPOSE: smlibpy patch: does a Brep have an Edge without a Vertex at one of its ends?
++
++NOTES: Helper of ImprintIntersections (see there).
++***********************************************************************/
++static SmBoolean sm_HasHalfMadeEdge( const SmBrep * cpBrep )
++{
++  if ( cpBrep == NULL ) { return FALSE; }
++  SmTArray<SmEdge*> sEdges;
++  cpBrep->GetEdges( sEdges );
++  for ( ULONG ii = 0; ii < sEdges.GetSize(); ii++ )
++    {
++      SmEdgeuse *pEU = sEdges[ii]->GetPrimaryEdgeuse();
++      if ( pEU == NULL || pEU->GetMate() == NULL ) { return TRUE; }
++      SmVertexuse *pVU1 = pEU->GetVertexuse();
++      SmVertexuse *pVU2 = pEU->GetMate()->GetVertexuse();
++      if ( pVU1 == NULL || pVU2 == NULL || pVU1->GetVertex() == NULL || pVU2->GetVertex() == NULL )
++        { return TRUE; }
++    }
++  return FALSE;
++}
++
+ SmStatus SmTopologyIntersector::ImprintIntersections()
+ {
+ #ifdef SM_DEBUG_CODE
+@@ -2385,6 +2565,16 @@
+         }
+     }
+ 
++  // smlibpy patch: an imprint that failed after SmBrep::MakeEdgeInFace had connected only one end
++  // of a new Edge left it half made, without a Vertex at the other end. The Boolean went on (it
++  // keeps pushing on after a failed imprint) and read the missing Vertex: SmEdgeuse::CreateUVTrimCurve
++  // and SmTopologyTraverser::CollectFaces (extended offsets of an imported part crashed in more
++  // than half of the runs). Such a Brep cannot be finished: tell the caller, which fails the
++  // Boolean. Failed imprints that left no half-made Edge go on as before.
++  if(   eRetStat != SM_SUCCESS
++     && ( sm_HasHalfMadeEdge( m_pBrep ) || sm_HasHalfMadeEdge( m_pOther ) ) )
++    { return SM_ERR_BAD_INTERSECTIONS; }
++
+   // At this point, there might be coincident Vertices and Edges in the Breps.
+   // The rest of ManifoldBoolean() expects coincident Vertices to be glued
+   // (although not coincident Edges).  So do that.  [Offset demo 2]
+@@ -6129,6 +6319,8 @@
+   rDeletedVertices.ReSet();
+   rDeletedEdges.ReSet();
+ 
++  SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+   // locals
+   SM_PTR_ARRAY(sOCommonEdges,SmEdge,32);
+   SmTArray<SmVertex*> sDelVerts;
+@@ -6144,6 +6336,8 @@
+       // for every edge connected to target vertex
+       for (ii=0; ii<sBrepEdges.GetSize(); ii++)
+         {
++          SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+           // target edge and any mated edge from m_pOther brep
+           SmEdge *pBE = sBrepEdges[ii];
+           SmEdge *pOE = SM_CAST_PTR(SmEdge,GetOtherMate(pBE));
+@@ -6291,6 +6485,8 @@
+       // for every edge connected to otherVertex
+       for (ii=0; ii<sOtherEdges.GetSize(); ii++)
+         {
++          SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+           // get target edge and any mated edge within m_pBrep
+           SmEdge *pOE = sOtherEdges[ii];
+           SmEdge *pBE = SM_CAST_PTR(SmEdge,GetBrepMate(pOE));

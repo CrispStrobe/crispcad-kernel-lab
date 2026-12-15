@@ -1,5 +1,11 @@
 # Building smlibwasm from source
 
+**Since 0.1.15** the module is built on USD BRep 1.0.2 (`9701dd0c`) instead of the 1.0.0 that smlibpy v0.6.2 pins, with
+smlibpy's kernel patches rebased onto it (`kernel-patches/`, see its README). Everything below about the npm package
+being the same bytes holds for 0.1.5 to 0.1.14; for 0.1.15 only the loader and the JavaScript still equal it, and the
+release no longer compares with npm. `BUILD-PROVENANCE.json` pins the new module; two builds from scratch on Linux x86_64
+gave the same bytes.
+
 `@crispcad/exact-kernel` bundles smlibwasm 0.6.2 (the
 [`@classcad/smlibwasm`](https://www.npmjs.com/package/@classcad/smlibwasm) package): its
 WebAssembly module as `dist/smlibwasm.wasm`, and its JavaScript and the module's loader inside the
@@ -47,7 +53,8 @@ runner), with the SDK already installed; the JavaScript takes seconds.
 | Input | Pin | Where it comes from |
 |---|---|---|
 | smlibpy (bindings, build files, kernel patches) | `a6320aa21df7c7fa4980e10ed5a94f5bcd94ce65`, tag `v0.6.2` | the commit named in the npm package's SLSA provenance |
-| usd-brep (SMLib, SM_API, SmPyLib) | `c9c5979f04cea8c38213004d4f04df0dcfb40d05` | smlibpy v0.6.2's `third_party/usd-brep` submodule (checked by the script) |
+| usd-brep (SMLib, SM_API, SmPyLib) | `9701dd0cf4b8f4fe379290b3032e9407deb220df`, tag `v1.0.2` (until 0.1.14: `c9c5979f`, 1.0.0, smlibpy v0.6.2's submodule) | the script checks smlibpy's pin and uses 1.0.2 |
+| kernel patches | `kernel-patches/*.patch`, smlibpy v0.6.2's `third_party/patches` rebased onto 1.0.2 | this package |
 | Emscripten SDK | emsdk `6.0.12` (commit `35ff8a6d150541276abbc6bae512ca90bcfbe220`), release `6e9f6885cb17a3d6c8fd488a5cff730f50aba61d`, emcc 6.0.12 (`5488e0871d46d19a3209988190fa6a653126256f`) | `EMSDK_VERSION` in smlibpy's `.github/workflows/release.yml`, job `npm`; the release hash from that job's log |
 | Build | smlibpy's `js/scripts/build-wasm.sh`: CMake, Release, Ninja | as in the release job |
 | TypeScript (dist/) | 5.9.3, `npm ci` in `js/`, then `tsc -p tsconfig.build.json && node scripts/declarations.mjs` | smlibpy's `js/package-lock.json` and `npm run build` |

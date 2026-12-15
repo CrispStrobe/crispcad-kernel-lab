@@ -1,0 +1,171 @@
+--- a/SMLib/inc/SmMessages.h
++++ b/SMLib/inc/SmMessages.h
+@@ -1,3 +1,20 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/inc/SmMessages.h,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Found before the original by every
++// file that includes it (CMakeLists.txt puts this directory first; see
++// third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   Release builds (no SM_DEBUG_CODE) compiled the error trace out: SER, SER_MSG, SERN, SERN_MSG,
++//   SERZ, SER_DELETE, SER_DELETE_ALL_PARTS, NER, NER_MSG, NERN, AERS, AERS_MSG, AERN and AERN_MSG
++//   only returned. They now also report the failure to the kernel's error callback
++//   (smos_InvokeErrorCallback, with the file, the line and the function), as debug builds do
++//   through smos_ErrorMessage but without its formatting, so that a failed call can say where the
++//   kernel gave up. Only the failure paths run the extra call.
++//   A deadline for long kernel steps (SMLIBPY_DEADLINE_ER, smlibpy_deadline): smlibpy sets it around
++//   a step that may run too long, and the loops that such steps spend their time in (the surface and
++//   topology intersectors, the drop curve, the feature executive's surface rebuild: the patched copies
++//   of those files, third_party/patches/README.md) give up with SM_ERR_METHOD_FAILURE_QUITING once it
++//   has passed, through the error paths they already have. No deadline by default: nothing changes.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -9,6 +26,9 @@
+ #ifndef __SMOS_ERROR_H__
+ #define __SMOS_ERROR_H__
+ 
++// smlibpy patch: this copy is the one in use (src/cpp/trace.cpp checks it)
++#define SMLIBPY_SMMESSAGES_PATCHED 1
++
+ #ifndef __SMOS_TYPES_H__
+ #include <SmTypes.h>
+ #endif
+@@ -624,6 +644,9 @@
+    
+ #else // no SM_DEBUG_CODE
+ 
++  // smlibpy patch: what the failure macros below report to the error callback (release builds).
++  #define SMLIBPY_SIGNAL(s) smos_InvokeErrorCallback((s), FILE_NAME, LINE_NUMBER, FUNC_NAME)
++
+   #define SE(a) ((void)(a))   
+   #define SE_MSG(a,msg)  ((void)(a)) 
+ 
+@@ -631,24 +654,24 @@
+   #define NER(a)             \
+   { const void* vVoid = (a); \
+     if (vVoid == NULL)       \
+-      { return SM_ERR_NULL_POINTER; } \
++      { SMLIBPY_SIGNAL(SM_ERR_NULL_POINTER); return SM_ERR_NULL_POINTER; } /* smlibpy patch: reported */ \
+   }
+ 
+   #define NER_MSG(a,msg)     \
+   { const void* vVoid = (a); \
+     if (vVoid == NULL)       \
+-      { return SM_ERR_NULL_POINTER; } \
++      { SMLIBPY_SIGNAL(SM_ERR_NULL_POINTER); return SM_ERR_NULL_POINTER; } /* smlibpy patch: reported */ \
+   }
+   #define NERN(a)            \
+   { void* vVoid = (a);       \
+     if (vVoid == NULL)       \
+-      { return NULL; }       \
++      { SMLIBPY_SIGNAL(SM_ERR_NULL_POINTER); return NULL; } /* smlibpy patch: reported */ \
+   }
+ 
+   #define SER(a)             \
+   { SmStatus sErr = (a);     \
+     if (sErr != SM_SUCCESS)  \
+-      { return sErr; }       \
++      { SMLIBPY_SIGNAL(sErr); return sErr; } /* smlibpy patch: reported */ \
+   }
+ 
+   #define SER_DELETE(a, p)  { SmStatus sErr = (a);     \
+@@ -659,6 +682,7 @@
+                                    delete p; \
+                                    p = NULL; \
+                                 } \
++                                SMLIBPY_SIGNAL(sErr); /* smlibpy patch: reported */ \
+                                 return(sErr) ;       \
+                               } \
+                           }
+@@ -672,6 +696,7 @@
+                                                      (parts)[z] = NULL;                           \
+                                                  }                                                \
+                                                  (parts).ReSet();                                 \
++                                                 SMLIBPY_SIGNAL(sErr); /* smlibpy patch: reported */ \
+                                                  return (sErr);                                   \
+                                             } \
+                                          }
+@@ -679,25 +704,25 @@
+   #define SER_MSG(a,msg)     \
+   { SmStatus sErr = (a);     \
+     if (sErr != SM_SUCCESS)  \
+-      { return sErr; }       \
++      { SMLIBPY_SIGNAL(sErr); return sErr; } /* smlibpy patch: reported */ \
+   }   
+ 
+   #define SERN(a)            \
+   { SmStatus sErr = (a);     \
+     if (sErr != SM_SUCCESS)  \
+-      { return NULL; }       \
++      { SMLIBPY_SIGNAL(sErr); return NULL; } /* smlibpy patch: reported */ \
+   } 
+ 
+   #define SERN_MSG(a)        \
+   { SmStatus sErr = (a);     \
+     if (sErr != SM_SUCCESS)  \
+-      { return NULL; }       \
++      { SMLIBPY_SIGNAL(sErr); return NULL; } /* smlibpy patch: reported */ \
+   } 
+ 
+   #define SERZ(a)            \
+   { SmStatus sErr = (a);     \
+     if (sErr != SM_SUCCESS)  \
+-      { return; }            \
++      { SMLIBPY_SIGNAL(sErr); return; } /* smlibpy patch: reported */ \
+   }     
+ 
+   // AE(a) = Assert a macro set              
+@@ -706,10 +731,11 @@
+   #define AE_MSG(a,msg)
+   #define AER(a)            { if ((a) != TRUE) { return(FALSE) ; }   } 
+   #define AER_MSG(a,msg)    { if ((a) != TRUE) { return(FALSE) ; }   }
+-  #define AERS(a)           { if ((a) != TRUE) { return(SM_ERR) ; }  }
+-  #define AERS_MSG(a,msg)   { if ((a) != TRUE) { return(SM_ERR) ; }  }
+-  #define AERN(a,n)         { if ((a) != TRUE) { return(n) ;     }   } 
+-  #define AERN_MSG(a,n,msg) { if ((a) != TRUE) { return(n) ;     }   } 
++  // smlibpy patch: the asserts that return a status report it (AER and AER_MSG return FALSE, no status)
++  #define AERS(a)           { if ((a) != TRUE) { SMLIBPY_SIGNAL(SM_ERR_ASSERT_FAILURE); return(SM_ERR) ; }  }
++  #define AERS_MSG(a,msg)   { if ((a) != TRUE) { SMLIBPY_SIGNAL(SM_ERR_ASSERT_FAILURE); return(SM_ERR) ; }  }
++  #define AERN(a,n)         { if ((a) != TRUE) { SMLIBPY_SIGNAL(n); return(n) ;     }   } 
++  #define AERN_MSG(a,n,msg) { if ((a) != TRUE) { SMLIBPY_SIGNAL(n); return(n) ;     }   } 
+ 
+   #define SM_ASSERT(a)   if(a) {}  
+   #define SM_ASSERT_ERR
+@@ -815,5 +841,36 @@
+ #define LE_ZERO_ER(a)          { if( !( (a)   >= SM_EFF_ZERO                     ) ) { SER(SM_ERR_INVALID_INPUT); } } /* a >= SM_EFF_ZERO                    */ 
+ #define LT_ZERO_ER(a)          { if( !( (a)   >= 0.0                             ) ) { SER(SM_ERR_INVALID_INPUT); } } /* a >= 0.0                            */ 
+ #define SAME_PNT_ER(p1,p2)     { if( !( (p1).DistanceBetween((p2)) >= SM_EFF_ZERO) ) { SER(SM_ERR_INVALID_INPUT); } } /* Dist(a,b) >= SM_EFF_ZERO            */ 
++
++// smlibpy patch: a deadline for long kernel steps. The kernel has no way to stop a call from outside
++// (a step that runs for minutes in the surface intersector freezes a browser's main thread, where
++// the WebAssembly kernel cannot run in another thread). smlibpy sets a deadline around such a step
++// (smlibpy._core.ext.set_deadline, src/cpp/deadline.cpp); the long loops of the intersectors test it
++// at the top of each pass (SMLIBPY_DEADLINE_ER) and, once it has passed, return
++// SM_ERR_METHOD_FAILURE_QUITING through the error paths they already have, and so does every later
++// test until the deadline is set again: the step unwinds as a failed step does. Per thread (each
++// thread's kernel calls have their own), header-only (one object per program: inline functions).
++#include <chrono>
++namespace smlibpy_deadline {
++  // Seconds of the steady clock after which the loops give up; 0: no deadline (the default).
++  inline double & At()     { static thread_local double s_dAt = 0.0;       return s_dAt; }
++  // Whether a loop found the deadline passed since it was set.
++  inline bool   & Passed() { static thread_local bool   s_bPassed = false; return s_bPassed; }
++  inline double   Now()
++  {
++    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
++  }
++  // Whether the deadline has passed (it reads the clock only while a deadline is set).
++  inline bool     Check()
++  {
++    if (At() <= 0.0) return false;
++    if (!Passed() && Now() >= At()) Passed() = true;
++    return Passed();
++  }
++}
++#define SMLIBPY_DEADLINE_ER() \
++  { if (smlibpy_deadline::Check()) \
++      { smos_InvokeErrorCallback(SM_ERR_METHOD_FAILURE_QUITING, FILE_NAME, LINE_NUMBER, FUNC_NAME); \
++        return SM_ERR_METHOD_FAILURE_QUITING; } }
+                                       
+ #endif  // !__SMOS_ERROR_H__

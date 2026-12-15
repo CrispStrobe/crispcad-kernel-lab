@@ -1,0 +1,125 @@
+--- a/SMLib/src/SmBSplineSurface.cpp
++++ b/SMLib/src/SmBSplineSurface.cpp
+@@ -1,3 +1,16 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmBSplineSurface.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmBSplineSurface::CopyAndAddAnalytics keeps the analytic surface (cone or cylinder, sphere,
++//   surface of revolution or of extrusion, plane) that one of the IsNurbSurface... tests found only
++//   where every point of this surface at its knots and three points inside each knot span lies on it
++//   (within SM_EFF_ZERO_SQRT of the size). The tests compare the surfaces at a few fixed parameters
++//   (the cone's at seven points of the iso curves at the ends of the straight direction), so a
++//   B-spline sheet shaped like a cylinder with a bump between those points was taken for the
++//   cylinder, and every copy that adds analytic surfaces flattened it: SmBrep::Mirror, the .smb
++//   reader, SmBrep::CopyFaces (Face.to_shell), the offset code (Shell.thicken).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -907,6 +920,86 @@
+ } // end SmBSplineSurface::CopyAnalyticAsNurb
+ 
+ /*******************************************************************//**
++PURPOSE: smlibpy patch: the parameters at which sm_AnalyticMatches compares the
++  surfaces in one direction: the knots in crIvl and three points inside every
++  span between them (eight steps across a single span, 64 even steps where there
++  are more than 64 spans).
++***********************************************************************/
++static void sm_AnalyticSamples(const SmTArray<double> & crKnots,
++                               const SmExtent1d       & crIvl,
++                               SmTArray<double>       & rSamples)
++{
++  SmTArray<double> sBreaks;
++  sBreaks.Add(crIvl.GetMin());
++  for (ULONG ii = 0; ii < crKnots.GetSize(); ii++)
++    {
++      if (crKnots[ii] > crIvl.GetMin() && crKnots[ii] < crIvl.GetMax())
++        { sBreaks.Add(crKnots[ii]); }
++    }
++  sBreaks.Add(crIvl.GetMax());
++  ULONG lSteps = 4;
++  if (sBreaks.GetSize() > 65)
++    {
++      sBreaks.ReSet();
++      sBreaks.Add(crIvl.GetMin());
++      sBreaks.Add(crIvl.GetMax());
++      lSteps = 64;
++    }
++  else if (sBreaks.GetSize() == 2)
++    { lSteps = 8; }
++  rSamples.ReSet();
++  for (ULONG ii = 0; ii + 1 < sBreaks.GetSize(); ii++)
++    {
++      for (ULONG jj = 0; jj < lSteps; jj++)
++        { rSamples.Add(sBreaks[ii] + (sBreaks[ii + 1] - sBreaks[ii]) * jj / lSteps); }
++    }
++  rSamples.Add(crIvl.GetMax());
++}
++
++/*******************************************************************//**
++PURPOSE: smlibpy patch: TRUE when every point of crSurface at the parameters of
++  sm_AnalyticSamples lies on crAnalytic within SM_EFF_ZERO_SQRT of its size.
++***********************************************************************/
++static SmBoolean sm_AnalyticMatches(const SmBSplineSurface & crSurface,
++                                    const SmSurface        & crAnalytic)
++{
++  SmTArray<double> sUKnots, sVKnots, sUs, sVs;
++  if (   crSurface.GetKnots(SM_SP_U, sUKnots) != SM_SUCCESS
++      || crSurface.GetKnots(SM_SP_V, sVKnots) != SM_SUCCESS)
++    { return FALSE; }
++  SmExtent2d sDomain = crSurface.GetNaturalUVDomain();
++  sm_AnalyticSamples(sUKnots, sDomain.GetUInterval(), sUs);
++  sm_AnalyticSamples(sVKnots, sDomain.GetVInterval(), sVs);
++
++  SmTArray<SmPoint3d> sPoints;
++  double dSize = 0.0;
++  for (ULONG iu = 0; iu < sUs.GetSize(); iu++)
++    {
++      for (ULONG iv = 0; iv < sVs.GetSize(); iv++)
++        {
++          SmPoint3d sPnt;
++          if (crSurface.EvaluatePoint(SmPoint2d(sUs[iu], sVs[iv]), sPnt) != SM_SUCCESS)
++            { return FALSE; }
++          sPoints.Add(sPnt);
++          dSize = smos_Max(dSize, sPnt.GetMaxDimension());
++        }
++    }
++  double dTol = SM_EFF_ZERO_SQRT * (1.0 + dSize);
++  SmExtent2d sAnalyticDomain = crAnalytic.GetNaturalUVDomain();
++  for (ULONG ii = 0; ii < sPoints.GetSize(); ii++)
++    {
++      SmBoolean bSuccess = FALSE, bMultivalued = FALSE;
++      SmPoint2d sUV;
++      double dGap = SM_BIG_DOUBLE;
++      if (   crAnalytic.DropPoint(sPoints[ii], sAnalyticDomain, NULL, bSuccess, sUV, dGap, bMultivalued) != SM_SUCCESS
++          || !bSuccess
++          || !(dGap <= dTol))
++        { return FALSE; }
++    }
++  return TRUE;
++}
++
++/*******************************************************************//**
+ PURPOSE: Copy a BSpline surface. When it is geometrically possible, copy 
+   the BSplineSurface as an analytic else as an exact copy of its current type.
+ 
+@@ -981,6 +1074,18 @@
+       rpNewSurface = new (crContext) SmBSplineSurface(*this);
+     }
+ 
++  // smlibpy patch: an analytic surface only where it holds every point of this one at its knots
++  //   and inside each span (the tests above sample fixed parameters, which passed a bump between
++  //   them); else an exact copy.
++  if (   GetType() == SmBSplineSurface_TYPE
++      && rpNewSurface != NULL
++      && rpNewSurface->GetType() != SmBSplineSurface_TYPE
++      && !sm_AnalyticMatches(*this, *rpNewSurface))
++    {
++      delete rpNewSurface;
++      rpNewSurface = new (crContext) SmBSplineSurface(*this);
++    }
++
+ #else // no USE_ANALYTICS
+ 
+   // when not using ANALYTICS, just copy the input surface

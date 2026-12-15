@@ -1,0 +1,256 @@
+--- a/SMLib/src/SmFilletExecutive.cpp
++++ b/SMLib/src/SmFilletExecutive.cpp
+@@ -1,3 +1,26 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmFilletExecutive.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-21, last on 2026-10-23. Compiled in place
++// of the original (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmFilletExecutive::CreateFilletCorners fails (SM_ERR_INVALID_INPUT) when SmFilletCorner::Create
++//   makes no corner for a vertex ("Corner Case Not Implemented"). It went on, and the vertex kept
++//   its list of edgeuses in m_vVertexCornerMap where its corner belonged: CollectTangentEdgeSequence
++//   and SmFilletSolver::SetExtensionFlags then called corner methods on that list. Two halves of a
++//   box edge that a cone touches tangentially, filleted together, crashed the process every time.
++//   CollectTangentEdgeSequence also checks the corners and solvers it walks to. The error record of
++//   that failure names the first vertex without a corner.
++//   SmFilletExecutive::DoFilleting shrinks only fillet surfaces whose faces are still in the
++//   fillet Brep: stitching deletes sliver faces with their surfaces, and the shrink read them.
++//   SmFilletExecutive::CreateSmoothEdgeSequence makes each Edge of a smooth sequence the owner of
++//   the joined curve (or its copy) it gives it. No one owned them, and ~SmEdge deletes only the
++//   curve it owns: the curves and the caches the corners built on them were lost with every
++//   fillet along tangent edges (about 180 kB for the top run of a rounded plate).
++//   SmFilletExecutive::CreateFilletBrep deletes the fillet surfaces of the solvers when it fails
++//   before it has made any fillet face: they belonged to no one (about 10 kB per refused fillet).
++//   SmFilletExecutive::DoFilleting deletes the fillet Brep when it fails, as its success path does:
++//   it was lost with every fillet that failed after it was made (348 kB for an all-edge fillet of two
++//   cones that fails in SmFilletGeom::InsertIntersectionTopology).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -18,6 +41,8 @@
+ 
+ #include <SmCurveCache.h>
+ #include <SmRelation.h>
++
++#include <unordered_set>  // smlibpy patch: the surfaces still in the fillet Brep
+ #include <SmStitch.h>
+ // Remove Composites
+ //  #include <SmCFace.h>
+@@ -1876,6 +1901,8 @@
+ {
+   // for every vertex listed in m_vFilletedVertices array
+   ULONG ii, lNumFVs = m_vFilletedVertices.GetSize();
++  SmBoolean bNoCorner = FALSE; // smlibpy patch: a vertex got no corner
++  SmVertex * pNoCornerVert = NULL; // smlibpy patch: the first such vertex, for the error record
+   for (ii=0; ii<lNumFVs; ii++)
+     {
+       SmVertex * pVert = m_vFilletedVertices[ii];
+@@ -1901,6 +1928,13 @@
+               sm_GraphicsLoop();
+           }
+ #endif // SM_DEBUG_CODE
++          // smlibpy patch: the filleting cannot go on without this corner. Every FilletSolver
++          // ending here asks it for its extension flags and its tangent neighbour, and the map
++          // holds the list of edgeuses in its place (no corner owns that list, so delete it).
++          m_vVertexCornerMap.Remove(pVert);
++          delete pSolverEUs;
++          bNoCorner = TRUE;
++          if ( pNoCornerVert == NULL ) { pNoCornerVert = pVert; } // smlibpy patch
+           continue;
+         } // end no corner check
+ 
+@@ -1911,11 +1945,24 @@
+ 
+     } // end iter every m_vFilletedVertices vertex
+ 
++  // smlibpy patch: fail when a vertex got no corner (after the loop, so that every list of
++  // edgeuses is owned by a corner or deleted)
++  if ( bNoCorner )
++    {
++      // (with the vertex, so that a caller can say which corner it is)
++      TCHAR sNoCornerName[SM_TBLOCK_SIZE] = _T("");
++      GetFilletErrorInfo()->NoteError( SM_FILERR_VERTEX_PROBLEM, SM_FCR_UNKNOWN, SM_FIL_FAILURE,
++                                       sNoCornerName, pNoCornerVert, NULL, NULL, NULL, NULL,
++                                       _T("Fillet Corner Error: corner case not implemented") );
++    }
++
+   if ( pOptFilletErrorInfo != NULL )
+     {
+       *pOptFilletErrorInfo = *( GetFilletErrorInfo() );
+     }
+ 
++  if ( bNoCorner ) { SER( SM_ERR_INVALID_INPUT ); } // smlibpy patch
++
+   return SM_SUCCESS;
+ 
+ } // end SmFilletExecutive::CreateFilletCorners
+@@ -1934,6 +1981,38 @@
+   // check state - must have a target Brep
+   NER(m_pTargetBrep);
+ 
++  // smlibpy patch: when this fails before any fillet face is made, the fillet surfaces of the
++  // solvers' FilletGeoms belong to no one (a face takes its surface when it is made, and
++  // ~SmFilletGeom leaves m_pFilletSurface alone): delete those without an owner. They were lost
++  // with every fillet refused at its corners, about 10 kB with their caches (a refused
++  // propagate=False fillet of a rounded plate's top edge). Once faces are made, the stitch can
++  // delete a face with its surface, so the surfaces are left alone from then on.
++  struct sm_FilletSurfacesOnFailure
++    {
++      SmFilletExecutive * m_pExec ;
++      SmBoolean           m_bKeep ;
++      ~sm_FilletSurfacesOnFailure()
++        {
++          if ( m_bKeep ) { return ; }
++          SmTArray<SmSurface*> sDone ;
++          ULONG lIdx ;
++          for ( ULONG ii = 0 ; ii < m_pExec->m_vFilletSolvers.GetSize() ; ii++ )
++            {
++              SmFilletSolver * pFS = m_pExec->m_vFilletSolvers[ii] ;
++              if ( pFS == NULL ) { continue ; }
++              for ( ULONG jj = 0 ; jj < pFS->m_vFilletGeoms.GetSize() ; jj++ )
++                {
++                  SmFilletGeom * pFG = pFS->m_vFilletGeoms[jj] ;
++                  if ( pFG == NULL || pFG->m_pFilletSurface == NULL ) { continue ; }
++                  SmSurface * pSrf = pFG->m_pFilletSurface ;
++                  pFG->m_pFilletSurface = NULL ;
++                  if ( pSrf->GetOwner() == NULL && !sDone.FindElement( pSrf, lIdx ) )
++                    { sDone.Add( pSrf ) ; delete pSrf ; }
++                }
++            }
++        }
++    } sFilletSurfacesOnFailure = { this, FALSE } ;
++
+ #ifdef VALIDATE_TOPOLOGY
+   m_pTargetBrep->ValidatePointers();
+ #endif // VALIDATE_TOPOLOGY
+@@ -2551,6 +2630,7 @@
+         }
+  
+       // for every FilletSolver->FilletGeom (FilletGeom contains geom for a single FilletSurface: FilletSurf, rails, centerline, and more)
++      sFilletSurfacesOnFailure.m_bKeep = TRUE ;  // smlibpy patch: faces take their surfaces from here on
+       for ( i=0; i<pFilSolver->m_vFilletGeoms.GetSize(); i++ )
+         {
+           SmFilletGeom * pFilletGeom = pFilSolver->m_vFilletGeoms[i];
+@@ -2962,6 +3042,27 @@
+   // remember that we're using the SmTopologyIntersector and the SmCurveClassification code for fillets
+   m_vTI.m_bDoingFillets = TRUE ;
+ 
++  // smlibpy patch: when DoFilleting fails, delete the fillet Brep as its success path does (and take
++  // it out of the topology intersector first). Nothing deleted it on failure, nor does the
++  // destructor: it was lost with every fillet that failed after CreateFilletBrep, with its faces,
++  // surfaces and caches (348 kB for the all-edge fillet of Cone(3, 0, 10).rotate(Y, 90) -
++  // Cone(1.5, 0, 8).rotate(X, 90).translate(0, 1, 0) at r 0.6, which fails in
++  // SmFilletGeom::InsertIntersectionTopology). (DoSurfaceFilleting hands it out: not there.)
++  struct sm_FilletBrepOnFailure
++    {
++      SmFilletExecutive * m_pExec ;
++      SmBoolean           m_bDone ;
++      ~sm_FilletBrepOnFailure()
++        {
++          SmBrep * pFB = m_pExec->m_pFilletBrep ;
++          if ( m_bDone || pFB == NULL ) { return ; }
++          if ( m_pExec->m_vTI.GetOtherBrep()   == pFB ) { m_pExec->m_vTI.SetOtherBrep( NULL ) ; }
++          if ( m_pExec->m_vTI.GetPrimaryBrep() == pFB ) { m_pExec->m_vTI.SetPrimaryBrep( NULL ) ; }
++          delete pFB ;
++          m_pExec->m_pFilletBrep = NULL ;
++        }
++    } sFilletBrepOnFailure = { this, FALSE } ;
++
+   // Create m_pFilletBrep - A shell Brep containing the new Fillet Faces, 
+   //  Edges, and Vertices created by filleting m_pTargetBrep Edges and Corners
+   if(SM_SUCCESS != CreateFilletBrep( pOptFilletErrorInfo ))
+@@ -3030,6 +3131,15 @@
+   //
+   // Shrink the first filletGeom in each Solver:
+   ULONG ii, jj;
++
++  // smlibpy patch: only surfaces of faces still in m_pFilletBrep. StitchFaces in
++  // CreateFilletBrep deletes degenerate lamina faces (slivers) with their surfaces, and the
++  // FilletGeom of such a face still points to its surface.
++  SmTArray<SmSurface*> sLiveSurfaces;
++  m_pFilletBrep->GetSurfaces( sLiveSurfaces );
++  std::unordered_set<SmSurface*> sLive;
++  for ( ii=0; ii<sLiveSurfaces.GetSize(); ii++ ) { sLive.insert( sLiveSurfaces[ii] ); }
++
+   for ( ii=0; ii<m_vFilletSolvers.GetSize(); ii++ )
+     {
+       SmFilletSolver * pFilSolver = m_vFilletSolvers[ii];
+@@ -3038,6 +3148,7 @@
+         {
+           SmFilletGeom * pFilletGeom    = pFilSolver->m_vFilletGeoms[0];
+           SmSurface    * pFilletSurface = pFilletGeom->m_pFilletSurface;
++          if ( sLive.count( pFilletSurface ) == 0 ) { continue; } // smlibpy patch: deleted
+           SmObject     * pOwner         = pFilletSurface->GetOwner();
+           SmFace       * pFace          = SM_CAST_PTR( SmFace, pOwner );
+           if ( pFace != NULL )
+@@ -3101,6 +3212,7 @@
+   if ( m_bDoPiecewiseMerge )
+     {
+       SER( DoPiecewiseMerge() ); // note: increments unlocked mark value
++      sFilletBrepOnFailure.m_bDone = TRUE ;  // smlibpy patch: (it deleted the fillet Brep)
+ 
+       if ( pOptFilletErrorInfo != NULL )
+         {
+@@ -3754,6 +3866,7 @@
+     }
+ 
+   // all done
++  sFilletBrepOnFailure.m_bDone = TRUE ;  // smlibpy patch
+   return SM_SUCCESS;
+ 
+ } // end SmFilletExecutive::DoFilleting
+@@ -4672,12 +4785,18 @@
+ 
+           while ( pPrevFS != NULL && pPrevFS != pFS )
+           {
++              // smlibpy patch: walk only to solvers of this executive, each once
++              if ( ! m_vFilletSolvers.IsIn( pPrevFS ) || rSmoothSequence.IsIn( pPrevFS ) )
++                { rSmoothSequence.ReSet(); SER( SM_ERR ); }
++
+               // Add it to the list, and remove it from the main list.
+               rSmoothSequence.InsertAt( 0, pPrevFS );
+-              rFilletSolvers.FindElement( pPrevFS, lIdx );
+-              rFilletSolvers[lIdx] = NULL;
++              if ( rFilletSolvers.FindElement( pPrevFS, lIdx ) ) // smlibpy patch: lIdx only if found
++                { rFilletSolvers[lIdx] = NULL; }
+ 
+               SmFilletCorner *pPrevCorner = pPrevFS->GetOtherFilletCorner( pCurrCorner );
++              if ( pPrevCorner == NULL ) // smlibpy patch: pCurrCorner is not one of its corners
++                { rSmoothSequence.ReSet(); SER( SM_ERR ); }
+               pCurrFS = pPrevFS;
+               pPrevFS = pPrevCorner->GetTangentFilletSolver( pCurrFS );
+               pCurrCorner = pPrevCorner;
+@@ -4711,12 +4830,18 @@
+ 
+       while ( pNextFS != NULL && pNextFS != pFS )
+       {
++          // smlibpy patch: walk only to solvers of this executive, each once
++          if ( ! m_vFilletSolvers.IsIn( pNextFS ) || rSmoothSequence.IsIn( pNextFS ) )
++            { rSmoothSequence.ReSet(); SER( SM_ERR ); }
++
+           // Add it to the list, and remove it from the main list.
+           rSmoothSequence.Add( pNextFS );
+-          rFilletSolvers.FindElement( pNextFS, lIdx );
+-          rFilletSolvers[lIdx] = NULL;
++          if ( rFilletSolvers.FindElement( pNextFS, lIdx ) ) // smlibpy patch: lIdx only if found
++            { rFilletSolvers[lIdx] = NULL; }
+ 
+           SmFilletCorner *pNextCorner = pNextFS->GetOtherFilletCorner( pCurrCorner );
++          if ( pNextCorner == NULL ) // smlibpy patch: pCurrCorner is not one of its corners
++            { rSmoothSequence.ReSet(); SER( SM_ERR ); }
+           pCurrFS = pNextFS;
+           pNextFS = pNextCorner->GetTangentFilletSolver( pCurrFS );
+           pCurrCorner = pNextCorner;
+@@ -4866,6 +4991,12 @@
+       }
+ 
+       pE->SetCurve( pNewCurve, TRUE );  // TRUE: Delete existing curve.
++
++      // smlibpy patch: the Edge owns its new curve, as it owned the old one. SetCurve does not
++      // set the owner, and ~SmEdge deletes only a curve it owns: the joined curve and its copies,
++      // with the caches the corners built on them (CalcCornerVertGeom), were lost with every
++      // fillet along a smooth sequence of edges, about 180 kB for the top run of a rounded plate.
++      pNewCurve->SetOwner( pE );
+   }
+ 
+   return SM_SUCCESS;

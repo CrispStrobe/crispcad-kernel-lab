@@ -1,0 +1,55 @@
+--- a/SMLib/src/SmPlane.cpp
++++ b/SMLib/src/SmPlane.cpp
+@@ -1,3 +1,15 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmPlane.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmPlane::IsNurbSurfacePlane also requires every control point of the surface to be the
++//   candidate plane's point at the control point's Greville abscissae, and takes rational
++//   surfaces only with equal weights. With HIGHER_ORDER_USE_ANALYTICS (SmPlane.h) it compared
++//   the surface with the plane at 13 fixed parameters only, so a B-spline face parameterized
++//   like a plane with a bump between them was taken for a plane, and every copy that adds
++//   analytic surfaces (SmBrep::CopyFaces, the .smb reader, the offset code, tessellation)
++//   flattened it.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -2876,6 +2888,36 @@
+         }
+     }
+ 
++  // smlibpy patch: the points above are a quick test only; a bump between them passed. A
++  // B-spline reproduces a linear function from its values at the Greville abscissae, so the
++  // surface is this plane, with its parameterization, exactly when every control point is the
++  // plane's point there (and, for a rational surface, all weights are equal).
++  {
++    ULONG lUCount = pTestSurface->GetNumberControlPoints(SM_SP_U);
++    ULONG lVCount = pTestSurface->GetNumberControlPoints(SM_SP_V);
++    double dWeight0 = 1.0;
++    for (ULONG iu = 0; iu < lUCount; iu++)
++      {
++        double dU = pTestSurface->GetGrevilleAbscissa(SM_SP_U, iu);
++        for (ULONG iv = 0; iv < lVCount; iv++)
++          {
++            SmPoint3d sPole;
++            double dWeight = 1.0;
++            if (pTestSurface->GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, iu, iv, sPole, dWeight) != SM_SUCCESS)
++              { return FALSE; }
++            if (iu == 0 && iv == 0)
++              { dWeight0 = dWeight; }
++            else if (smos_Fabs(dWeight - dWeight0) > SM_EFF_ZERO * smos_Fabs(dWeight0))
++              { return FALSE; }
++            double dV = pTestSurface->GetGrevilleAbscissa(SM_SP_V, iv);
++            if (pPlane->EvaluatePoint(SmPoint2d(dU, dV), sPlanePnt) != SM_SUCCESS)
++              { return FALSE; }
++            if (sPole.DistanceBetweenSquared(sPlanePnt) > dTolSq)
++              { return FALSE; }
++          }
++      }
++  }
++
+   // arrive here with valid plane
+ 
+   // reparameterize the NURB so that AnalyticSurface->NurbDomain == InputSurface->NurbDomain

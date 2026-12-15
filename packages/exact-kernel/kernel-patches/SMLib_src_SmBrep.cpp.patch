@@ -1,0 +1,457 @@
+--- a/SMLib/src/SmBrep.cpp
++++ b/SMLib/src/SmBrep.cpp
+@@ -1,3 +1,35 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmBrep.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmBrep::DeleteEdge fails (SM_ERR) for a manifold Edge between the two sides of one Face, before
++//   it changes anything. Merging the "two" Faces left the deleted Edgeuses in the surviving loop,
++//   and SmLoopuse::CollectEdgeuses wrote into them after they were freed (AddressSanitizer), from
++//   SmMerge::BooleanPostProcess inside a fillet.
++//   SmBrep::DeleteFace takes the Face out of the Brep and deletes it also when the shell
++//   bookkeeping after it deleted the Face's Faceuses fails, and ~SmBrep deletes a Face without
++//   Faceuses as it is. The Face stayed in the Brep without Faceuses, and ~SmBrep read through the
++//   null Faceuse: a Brep that RemoveFaces had failed on could not be deleted (smlibpy kept such
++//   copies of imported faces for the life of the process).
++//   SmBrep::SqueezeEdge points a Loopuse whose first Edgeuse is one of the squeezed Edge's to an
++//   Edgeuse of another Edge (it took the clockwise neighbour, which at a strut is of the same Edge,
++//   deleted with it).
++//   SmBrep::CopyFaces deletes the curves and the surface copy it made for a face that
++//   MakeFaceWithCurves could not build, except those the destination Brep uses: they were lost.
++//   SmBrep::DeleteEdge leaves no Loopuse of the Faces of the deleted Edgeuses with one of them as
++//   its first Edgeuse (it set only the four Loopuses of the Edgeuses, to the next Edgeuse, which can
++//   be one of the four or of another Loopuse): GlueCoincidentBrepVertices' next DeleteEdge and the
++//   Boolean's CollectFaces read the freed Edgeuse (extended shells of an imported part).
++//   SmBrep::DeleteEdge turns the two Loopuses of the surviving loop into the loop vertex when the
++//   closed Edge it deletes alone bounds two Faces whose loops are both outer loops. The
++//   orientations chose one Loopuse of each loop; the surviving one kept the freed Edgeuse, which
++//   SmBrep::ShrinkGeometry read (extended shells of filleted boxes, on Linux).
++//   SmBrep::MakeEdgeInFaceWithVU finds the partner of a stale LoopVertexuse anywhere in its
++//   Vertex's list (it looked at the two neighbours only), and fails before it deletes either pair
++//   when one has none. It deleted the start Vertex's pair and then failed on the end Vertex's,
++//   leaving the Loopuses of the loop it no longer deleted naming the freed Vertexuses (a read of
++//   freed memory in SmLoopuse::GetVertices: extended offsets of an imported part).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -729,6 +761,13 @@
+         {
+           SmFace    * pF   = sFaces[ii];
+           SmFaceuse * pFU1 = pF->m_pFU;
++          // smlibpy patch: a Face that an edit which failed half way left without Faceuses (and
++          // so without loops): only the Face is left to delete (see DeleteFace).
++          if ( pFU1 == NULL )
++            {
++              SM_ASSERT(pF != NULL) ; delete pF ; pF = NULL ;
++              continue ;
++            }
+           SmFaceuse * pFU2 = pFU1->m_pFUMate;
+           pF->GetLoops(sLoops);
+           for(jj=0;jj<sLoops.GetSize();jj++)
+@@ -1997,6 +2036,54 @@
+  When Breps are in different contexts, copies the context::m_bZoneTol3d
+  from the FacesToCopy context to this Brep's context.
+  ***********************************************************************/
++/*******************************************************************//**
++PURPOSE: smlibpy patch: delete the curves and the surface made for a face that
++  MakeFaceWithCurves could not build, except those the Brep it built into uses.
++
++NOTES: Helper of CopyFaces. MakeFaceWithCurves gives the curves to the Edges and Edgeuses it makes
++  as it goes (not every one of them gets an owner), so the Brep is asked which ones it uses.
++***********************************************************************/
++static void sm_DeleteUnusedFaceCurves
++  (SmBrep                     * pBrep,
++   SmTArray<SmCurve*>         & r3DCurves,
++   SmTArray<SmBSplineCurve*>  & rUVCurves,
++   SmSurface                 *& rpSurface)
++{
++  SmTArray<SmEdge*>    sEdges ;
++  SmTArray<SmEdgeuse*> sEUs ;
++  SmTArray<SmFace*>    sFaces ;
++  SmTArray<const void*> sUsed ;
++  pBrep->GetEdges( sEdges ) ;
++  for ( ULONG ii = 0; ii < sEdges.GetSize(); ii++ )
++    {
++      sUsed.Add( sEdges[ii]->GetCurve() ) ;
++      sEdges[ii]->GetEdgeuses( sEUs ) ;
++      for ( ULONG jj = 0; jj < sEUs.GetSize(); jj++ )
++        { sUsed.Add( sEUs[jj]->GetUVTrimCurve() ) ; }
++    }
++  pBrep->GetFaces( sFaces ) ;
++  for ( ULONG ii = 0; ii < sFaces.GetSize(); ii++ )
++    { sUsed.Add( sFaces[ii]->GetSurface() ) ; }
++  ULONG lIdx ;
++  for ( ULONG ii = 0; ii < r3DCurves.GetSize(); ii++ )
++    {
++      SmCurve *pC = r3DCurves[ii] ;
++      if ( pC != NULL && pC->GetOwner() == NULL && !sUsed.FindElement( pC, lIdx ) )
++        { sUsed.Add( pC ) ; delete pC ; }
++      r3DCurves[ii] = NULL ;
++    }
++  for ( ULONG ii = 0; ii < rUVCurves.GetSize(); ii++ )
++    {
++      SmBSplineCurve *pC = rUVCurves[ii] ;
++      if ( pC != NULL && pC->GetOwner() == NULL && !sUsed.FindElement( pC, lIdx ) )
++        { sUsed.Add( pC ) ; delete pC ; }
++      rUVCurves[ii] = NULL ;
++    }
++  if ( rpSurface != NULL && rpSurface->GetOwner() == NULL && !sUsed.FindElement( rpSurface, lIdx ) )
++    { delete rpSurface ; }
++  rpSurface = NULL ;
++}
++
+ SmStatus SmBrep::CopyFaces
+ ( const SmTArray <SmFace *> & crFacesToCopy,     // in : list of faces to copy from this Brep
+   SmBrep                    * pDestinationBrep,  // in : target Brep
+@@ -2180,6 +2267,11 @@
+         pNewFace) ;                       // out: the new face
+       if(error != SM_SUCCESS)
+       {
++        // smlibpy patch: delete the curves and the surface copy that MakeFaceWithCurves did not
++        // put into the destination Brep before it failed (those its Edges, Edgeuses and Faces do
++        // not use): they were lost with every face that could not be built again, about 1 to 4 kB
++        // (the faces of an imported body whose vertices lie 1e-3 apart).
++        sm_DeleteUnusedFaceCurves( pDestinationBrep, s3DCurves, sUVCurves, pSurface2 ) ;
+         sStatus = SM_ERR;
+         continue; // dont exit if just one face fails
+       }
+@@ -5721,6 +5813,37 @@
+ } // end SmBrep::RotateSection
+ 
+ /*******************************************************************//**
++PURPOSE: smlibpy patch: the Loopuses of every Face of a Brep (of both Faceuses),
++  added to rLoopuses (a Loopuse can be there twice), for SmBrep::DeleteEdge and
++  SmBrep::SqueezeEdge.
++
++NOTES: All Faces, not only those of the Edgeuses an edit deletes: in the extended
++  offset mode's Booleans a Loopuse of another Face can list such an Edgeuse as its
++  first (AddressSanitizer: crescendo part 52).
++***********************************************************************/
++static void sm_AddBrepLoopuses
++  (const SmBrep           * cpBrep,    // in : a Brep
++   SmTArray<SmLoopuse*>   & rLoopuses) // in/out: Loopuses
++{
++  if (cpBrep == NULL) { return; }
++  SmTArray<SmFace*> sFaces;
++  cpBrep->GetFaces(sFaces);
++  SmTArray<SmLoopuse*> sLUs;
++  for (ULONG ff=0; ff<sFaces.GetSize(); ff++)
++    {
++      SmFaceuse *pFU1 = NULL, *pFU2 = NULL;
++      sFaces[ff]->GetFaceuses(pFU1, pFU2);
++      SmFaceuse *aFU[2] = { pFU1, pFU2 };
++      for (int ii=0; ii<2; ii++)
++        {
++          if (aFU[ii] == NULL) { continue; }
++          aFU[ii]->GetLoopuses(sLUs);
++          rLoopuses.Append(sLUs);
++        }
++    }
++}
++
++/*******************************************************************//**
+ PURPOSE: Delete an edge -- manifold, lamina, or wire -- and its
+          associated geometry from a Brep.
+ 
+@@ -5759,6 +5882,25 @@
+   if (m_bEditingEnabled == FALSE)
+     { SER_MSG(SM_ERR, _T("Tried to edit Brep with m_bEditingEnabled == FALSE")); }
+ 
++  // smlibpy patch: move each Loopuse of rLUs whose first Edgeuse is one of rGone (about to be deleted)
++  // on along its loop to an Edgeuse that stays; a Loopuse of rGone only is left as it is (a local
++  // class of this member function, for SmBrep's access to SmLoopuse).
++  auto sm_MoveLoopusesOffEdgeuses = [](SmTArray<SmEdgeuse*> & rGone, SmTArray<SmLoopuse*> & rLUs)
++    {
++      ULONG lIdx;
++      for (ULONG jj=0; jj<rLUs.GetSize(); jj++)
++        {
++          SmLoopuse *pL = rLUs[jj];
++          if (pL == NULL || pL->m_tLoopuseType != SmEdgeuse_TYPE) { continue; }
++          SmEdgeuse *pFirst = (SmEdgeuse*) pL->m_pEUorVU;
++          if (pFirst == NULL || !rGone.FindElement(pFirst, lIdx)) { continue; }
++          SmEdgeuse *pNext = pFirst;
++          for (ULONG kk=0; kk<=rGone.GetSize() && pNext != NULL && rGone.FindElement(pNext, lIdx); kk++)
++            { pNext = pNext->GetCCWEdgeuse(); }
++          if (pNext != NULL && !rGone.FindElement(pNext, lIdx)) { pL->m_pEUorVU = pNext; }
++        }
++    };
++
+ #ifdef SM_DEBUG_CODE
+ SmBoolean bDebugMe = FALSE ;
+ static ULONG lCount = 1 ; lCount++ ;
+@@ -5786,6 +5928,24 @@
+       return SM_ERR;
+     }
+ 
++  // smlibpy patch: an Edge between the two sides of one Face (the Loopuse of its primary Edgeuse is
++  // the mate of the radial Edgeuse's Loopuse) cannot be taken out by merging two Faces: the
++  // Edgeuses that stay in the loop are the ones deleted below, and the surviving Loopuse collected
++  // them after they were freed (AddressSanitizer: a write into freed memory in
++  // SmLoopuse::CollectEdgeuses, from SmMerge::BooleanPostProcess inside a fillet: the all-edge
++  // fillet of Cone(3, 0, 10).rotate(Y, 90) - Cone(1.5, 0, 8).rotate(X, 90).translate(0, 1, 0)).
++  // Refuse it before anything is changed.
++  if( pEdgeToDelete->IsManifold() )
++    {
++      SmEdgeuse *pEUTest  = pEdgeToDelete->GetPrimaryEdgeuse() ;
++      SmEdgeuse *pEURTest = pEUTest ? pEUTest->GetRadial() : NULL ;
++      if(   pEUTest && pEURTest && pEUTest->GetMate() && pEURTest->GetMate()
++         && pEUTest->GetLoopuse() != pEURTest->GetLoopuse()
++         && (   pEUTest->GetLoopuse()          == pEURTest->GetMate()->GetLoopuse()
++             || pEUTest->GetMate()->GetLoopuse() == pEURTest->GetLoopuse() ) )
++        { SER(SM_ERR) ; }
++    }
++
+   // prepare the public - notify the Brep it's about to be edited
+   Notify(SM_NO_PRE_EDIT, this, NULL, NULL);
+   pEdgeToDelete->Notify(SM_NO_PRE_EDIT, pEdgeToDelete, NULL, NULL); // SM_NO_DESTRUCTION, NULL);
+@@ -6307,8 +6467,17 @@
+           pVU->m_tVertexuseType = SmLoopuse_TYPE;
+ 
+           // Turn vertex into loop vertices.
++          // smlibpy patch: the loop vertex goes to the two Loopuses of the loop that survives the
++          // merge below (pSurvLU and its mate). The orientations decided it, which put it on pLURad
++          // and pLUMate, one Loopuse of each loop, when both loops are outer loops (the Edge alone
++          // bounds both Faces: two caps of spheres closed by one circle). pLU's loop survived then
++          // with pLU naming the freed Edgeuse, and SmBrep::ShrinkGeometry read it (a read of freed
++          // memory in SmLoopuse::GetEdgeuses: extended shells of filleted boxes).
++          //   if(   bSingleClosedLoopIsolated
++          //        && pLU->GetOrientation() == SM_OT_SAME // Outer Loop
++          //      )
+           if(   bSingleClosedLoopIsolated
+-               && pLU->GetOrientation() == SM_OT_SAME // Outer Loop
++               && (bMergeFace ? pSurvLU == pLURad : pLU->GetOrientation() == SM_OT_SAME) // Outer Loop
+              )
+             {
+               // The edge is an entire loop and no other edges come into the
+@@ -6332,8 +6501,12 @@
+           SmVertexuse *pVURadMate      = pEURadMate->GetVertexuse(); NER(pVURadMate);
+           pVURadMate->m_tVertexuseType = SmLoopuse_TYPE;
+ 
++          // smlibpy patch: the mate of the Loopuse above (see there).
++          //   if(  bSingleClosedLoopIsolated
++          //       && pLURadMate->GetOrientation() == SM_OT_SAME
++          //      )
+           if(  bSingleClosedLoopIsolated
+-              && pLURadMate->GetOrientation() == SM_OT_SAME
++              && (bMergeFace ? pSurvLU == pLU : pLURadMate->GetOrientation() == SM_OT_SAME)
+              )
+             {
+               // The 'inside' of an isolated single closed loop.
+@@ -6422,6 +6595,21 @@
+       if(pLURad->IsEdgeLoopuse()     && pLURad->GetEUorVU()     == pEURad )      { pLURad->SetEdgeuse    ( pEURad->GetCCWEdgeuse()) ; }
+       if(pLURadMate->IsEdgeLoopuse() && pLURadMate->GetEUorVU() == pEURadMate )  { pLURadMate->SetEdgeuse( pEURadMate->GetCCWEdgeuse()) ; }
+ 
++      // smlibpy patch: and that no Loopuse keeps one of them as its first Edgeuse. SetEdgeuse above
++      // refuses an Edgeuse of another Loopuse, and the next Edgeuse can be one of the four (at a
++      // strut or seam): the Loopuse then named a freed Edgeuse, which the next DeleteEdge of
++      // GlueCoincidentBrepVertices read (AddressSanitizer: a read of freed memory in
++      // SmLoopuse::GetEdgeuses from SmFace::RemoveUVTrimCurves, and in SmLoopuse::GetEdges from
++      // SmTopologyTraverser::CollectFaces; extended shells of an imported part).
++      {
++        SmTArray<SmEdgeuse*> sGoneEUs;
++        sGoneEUs.Add(pEU); sGoneEUs.Add(pEUMate); sGoneEUs.Add(pEURad); sGoneEUs.Add(pEURadMate);
++        SmTArray<SmLoopuse*> sFixLUs;
++        sFixLUs.AddUnique(pLU); sFixLUs.AddUnique(pLUMate); sFixLUs.AddUnique(pLURad); sFixLUs.AddUnique(pLURadMate);
++        sm_AddBrepLoopuses(this, sFixLUs);
++        sm_MoveLoopusesOffEdgeuses(sGoneEUs, sFixLUs);
++      }
++
+       // In that same spirit, if these pointers point to something that is
+       // going to be deleted, zero out the pointer.
+       if(pEUCW        == pEU        ) { pEUCW        = NULL; }
+@@ -6691,6 +6879,17 @@
+       if(pLUMate->GetEUorVU() == pEUMate )
+         { pLUMate->SetEdgeuse( pEUMate->GetCCWEdgeuse()) ; }
+ 
++      // smlibpy patch: and that no Loopuse keeps one of them as its first Edgeuse (see the manifold
++      // case above).
++      {
++        SmTArray<SmEdgeuse*> sGoneEUs;
++        sGoneEUs.Add(pEU); sGoneEUs.Add(pEUMate);
++        SmTArray<SmLoopuse*> sFixLUs;
++        sFixLUs.AddUnique(pLU); sFixLUs.AddUnique(pLUMate);
++        sm_AddBrepLoopuses(this, sFixLUs);
++        sm_MoveLoopusesOffEdgeuses(sGoneEUs, sFixLUs);
++      }
++
+       // Delete the edgeuses - we're done with them.
+       SM_ASSERT( pEU        != NULL ) ; delete pEU;        pEU        = NULL;
+       SM_ASSERT( pEUMate    != NULL ) ; delete pEUMate;    pEUMate    = NULL;
+@@ -7337,6 +7536,25 @@
+   SM_ASSERT(pFU      != NULL) ; delete pFU;      pFU      = NULL ;
+   SM_ASSERT(pOtherFU != NULL) ; delete pOtherFU; pOtherFU = NULL ;
+ 
++  // smlibpy patch: the Face has no Faceuses now. When the shell bookkeeping below fails, take the
++  // Face out and delete it all the same before returning the error: it stayed in the Brep without
++  // Faceuses, and ~SmBrep read through its null Faceuse (AddressSanitizer: SEGV at 0xa0 in
++  // SmBrep::~SmBrep, after SmBrep::RemoveFaces failed on the faces of an imported body whose faces
++  // share no edges and whose vertices lie 1e-3 apart). Such a body can be deleted now.
++  struct sm_FaceOutOnFailure
++    {
++      SmBrep  * m_pBrep ;
++      SmFace *& m_rpFace ;
++      ~sm_FaceOutOnFailure()
++        {
++          if ( m_rpFace != NULL )
++            {
++              m_pBrep->m_pFaceListHead->Remove( m_rpFace ) ;
++              delete m_rpFace ; m_rpFace = NULL ;
++            }
++        }
++    } sFaceOutOnFailure = { this, pFaceToDelete } ;
++
+   if(bDoRegionNesting )
+     {
+       // If there are no vertices and no edges then the entire shell goes away.
+@@ -10609,6 +10827,57 @@
+   Removes pVertexuse and its mate from owning Vertex when
+   pVertexuse has type SmLoopuse_TYPE.
+ ******************************************************************/
++/*******************************************************************//**
++PURPOSE: smlibpy patch: the partner of a LoopVertexuse: the other LoopVertexuse
++  of the same Loop on its Vertex (on the Loop's other Loopuse where there is one),
++  NULL when there is none.
++
++USER NOTES --- sm_RmAndDel_OldLoopVertices looked for it next to pVertexuse
++  in the Vertex's list of Vertexuses only, before and after it. At a Vertex
++  with many uses the two need not be neighbours (crescendo part 81: a Vertex
++  of 30 Vertexuses, the partner 19 places away): it then failed after the
++  caller had deleted the start Vertex's pair, whose Loopuses still named them.
++***********************************************************************/
++static SmVertexuse * sm_FindLoopVertexusePartner
++  (SmVertexuse *pVertexuse) // in : a LoopVertexuse
++{
++  if (pVertexuse == NULL || !pVertexuse->IsLoopVertexuse() || pVertexuse->GetLoopuse() == NULL)
++    { return NULL; }
++  SmLoop *pLoop = pVertexuse->GetLoopuse()->GetLoop();
++
++  // the neighbours first, as the kernel did
++  SmVertexuse *aNear[2] = { (SmVertexuse*)pVertexuse->GetNext(), (SmVertexuse*)pVertexuse->GetLast() };
++  for (int ii=0; ii<2; ii++)
++    {
++      SmVertexuse *pOtherVU = aNear[ii];
++      if(   pOtherVU != NULL && pOtherVU != pVertexuse
++         && pOtherVU->IsLoopVertexuse() && pOtherVU->GetLoopuse() != NULL
++         && pOtherVU->GetLoopuse()->GetLoop() == pLoop)
++        { return pOtherVU; }
++    }
++
++  // then every Vertexuse of the Vertex, one on another Loopuse of the Loop before one on the same
++  SmVertex *pV = pVertexuse->GetVertex();
++  if (pV == NULL)
++    { return NULL; }
++  SmTArray<SmVertexuse*> sVUs;
++  pV->GetVertexuses(sVUs);
++  SmVertexuse *pSameLU = NULL;
++  for (ULONG ii=0; ii<sVUs.GetSize(); ii++)
++    {
++      SmVertexuse *pOtherVU = sVUs[ii];
++      if(   pOtherVU == NULL || pOtherVU == pVertexuse
++         || !pOtherVU->IsLoopVertexuse() || pOtherVU->GetLoopuse() == NULL
++         || pOtherVU->GetLoopuse()->GetLoop() != pLoop)
++        { continue; }
++      if (pOtherVU->GetLoopuse() != pVertexuse->GetLoopuse())
++        { return pOtherVU; }
++      if (pSameLU == NULL)
++        { pSameLU = pOtherVU; }
++    }
++  return pSameLU;
++} // end sm_FindLoopVertexusePartner
++
+ static SmStatus sm_RmAndDel_OldLoopVertices
+   (SmVertexuse *pVertexuse) // in : one of two stale LoopVertexuses on
+                             //      a Vertex just connected to pNewE
+@@ -10617,33 +10886,12 @@
+   if (pVertexuse->IsLoopVertexuse()) 
+     {
+       // locals
+-      SmVertexuse * pVUDel = NULL;
+-      SmVertexuse * pOtherVU = (SmVertexuse*)pVertexuse->GetNext(); NER(pOtherVU);
+-
+-      // When OtherVU is a LoopVertexuse attached to the same Loop as input VU
+-      if(   pOtherVU->IsLoopVertexuse()
+-         && pOtherVU->GetLoopuse()->GetLoop() == pVertexuse->GetLoopuse()->GetLoop()) 
++      // smlibpy patch: the partner from anywhere in the Vertex's list (see sm_FindLoopVertexusePartner)
++      SmVertexuse * pVUDel = sm_FindLoopVertexusePartner(pVertexuse);
++      if (pVUDel == NULL)
+         {
+-          // target it for deletion
+-          pVUDel = pOtherVU;
++          SER(SM_ERR);  // Unable to find the partner of this loop vertexuse
+         }
+-      else // OtherVU is not a LoopVertexuse attached to the same Loop as input VU
+-        {
+-          // try the VU in the other direction of the Vertex's doubly linked Vertexuse list
+-          pOtherVU = (SmVertexuse*)pVertexuse->GetLast(); NER(pOtherVU);
+-          
+-          // When OtherVU is a LoopVertexuse attached to the same Loop as input VU
+-          if(   pOtherVU->IsLoopVertexuse()
+-             && pOtherVU->GetLoopuse()->GetLoop() == pVertexuse->GetLoopuse()->GetLoop()) 
+-            {
+-              // target it for deletion
+-              pVUDel = pOtherVU;
+-            }
+-          else 
+-            {
+-              SER(SM_ERR);  // Unable to find the partner of this loop vertexuse
+-            }
+-        } // end OtherVU is not a LoopVertexuse attached to the same Loop as input VU branch
+ 
+       // remove the Tgt LoopVertexuse and its mated pair from their Vertex
+       SmVertex * pV = pVertexuse->GetVertex();
+@@ -13654,6 +13902,12 @@
+ 
+       // Remove old LoopVertexuses on Vertices changed from LoopVertex to EdgeVertex by Edge addition
+       //  set Loopuse and TgtEdgeuse->CW/CCW_LinkedList Edgeuse TypeVals and ConnectPtrs
++      // smlibpy patch: fail before deleting either pair when one of them has no partner: the
++      // Loopuses of the start Vertex's pair, deleted first, still named them (a read of freed memory
++      // in SmLoopuse::GetVertices, AddressSanitizer: the extended offset mode of an imported part).
++      if(   (pStartVU->IsLoopVertexuse() && sm_FindLoopVertexusePartner(pStartVU) == NULL)
++         || (pEndVU->IsLoopVertexuse()   && sm_FindLoopVertexusePartner(pEndVU)   == NULL) )
++        { SER(SM_ERR); }
+       SER(sm_RmAndDel_OldLoopVertices(pStartVU));
+       SER(sm_RmAndDel_OldLoopVertices(pEndVU));
+ 
+@@ -27262,6 +27516,40 @@
+ 
+     } // end else, not a wire edge.
+ 
++    // smlibpy patch: no Loopuse may keep an Edgeuse of the squeezed Edge, all deleted below, as
++    // its first one. The loop above can leave one there: it moves a Loopuse's first Edgeuse to
++    // the clockwise neighbour, which at a strut is of the same Edge. SmLoopuse::GetEdges then read
++    // the freed Edgeuse (AddressSanitizer: a read of freed memory from
++    // SmMerge::FixFoundFaceCoincidence, after GlueCoincidentBrepVertices squeezed an Edge in the
++    // extended offset mode of an imported part). Move it on along the loop to an Edgeuse that
++    // stays (a loop of the squeezed Edge only is a vertex loop by now).
++    // (All Loopuses of the Brep: on corrupted topology, a Loopuse that is not an Edgeuse's own, in
++    // another Face, can list it as its first; see sm_AddBrepLoopuses.)
++    {
++      SmTArray<SmLoopuse*> sLUs;
++      for ( ii=0; ii<lNumEUs; ii++ )
++        {
++          SmLoopuse *pOwnLU = sEdgeuses[ii]->GetLoopuse();
++          if ( pOwnLU != NULL ) { sLUs.Add( pOwnLU ); }
++        }
++      sm_AddBrepLoopuses( this, sLUs );
++      for ( ULONG jj=0; jj<sLUs.GetSize(); jj++ )
++        {
++          SmLoopuse *pLU = sLUs[jj];
++          if ( pLU == NULL || pLU->m_tLoopuseType != SmEdgeuse_TYPE )
++            { continue; }
++          SmEdgeuse *pFirst = (SmEdgeuse*) pLU->m_pEUorVU;
++          ULONG lIdx;
++          if ( pFirst == NULL || !sEdgeuses.FindElement( pFirst, lIdx ) )
++            { continue; }
++          SmEdgeuse *pNext = pFirst;
++          for ( ULONG kk=0; kk<=lNumEUs && pNext != NULL && sEdgeuses.FindElement( pNext, lIdx ); kk++ )
++            { pNext = pNext->GetCCWEdgeuse(); }
++          if ( pNext != NULL && !sEdgeuses.FindElement( pNext, lIdx ) )
++            { pLU->m_pEUorVU = pNext; }
++        }
++    }
++
+     // Remove and destroy all squeezeEdge->edgeuses and corresponding vertexuses.
+     for (ii=0; ii<lNumEUs; ii++)
+     {

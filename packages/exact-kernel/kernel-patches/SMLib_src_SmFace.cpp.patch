@@ -1,0 +1,94 @@
+--- a/SMLib/src/SmFace.cpp
++++ b/SMLib/src/SmFace.cpp
+@@ -1,3 +1,18 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmFace.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmFace::HasSeamProblem hands the seam curve it makes, and its classification, over to the
++//   caller's classification instead of copying them. It assigned an owning classification
++//   (SmCurveClassification::operator= deep-copies a curve its source owns) and then disowned the
++//   source, so the original curve was owned by nobody: 3.4 KB leaked per call on a cylinder, 12.7
++//   KB on a torus, on every STEP import (smlibpy checks the seams of each body) and in the
++//   healer. The copy kept a pointer into the leaked original (its UV curve), which is why the
++//   original cannot simply be freed: the hand-over keeps the curve and that pointer together.
++//   SmFace::GetPointsInFace dithers its sample points with a generator of its own with a fixed
++//   seed; it reseeded the process-wide rand() from the clock, so the points (and the inner-shell
++//   classification that uses them) changed from run to run.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -9,6 +24,8 @@
+ #include "SmMath.h"
+ #include "StdAfx.h"
+ 
++#include <random> // smlibpy patch: std::minstd_rand for GetPointsInFace
++
+ #include <nurbs.h>
+ #include <SmFace.h>
+ #include <SmVertex.h>
+@@ -15833,8 +15850,24 @@
+       pFaceProps->SetProps_Stage2(this, pFaceProps->m_lFaceIndx == SM_UNDEF_ULONG ? 0 : pFaceProps->m_lFaceIndx, SM_HO_ALL) ;
+ 
+       // set output and return
+-      rCrvClassU     = *pFaceProps->m_pCrvClassU ;
+-      rCrvClassV     = *pFaceProps->m_pCrvClassV ;
++      // smlibpy patch: the classifications of the local sFaceProps go when it does; hand their seam
++      // curves over (a copy would keep the UV curve pointer of the curve freed with sFaceProps)
++      if(pFaceProps == &sFaceProps)
++        {
++          SmBoolean bOwnedU = pFaceProps->m_pCrvClassU->GetCurve() != NULL ;
++          SmBoolean bOwnedV = pFaceProps->m_pCrvClassV->GetCurve() != NULL ;
++          pFaceProps->m_pCrvClassU->SetIsCurveOwned(FALSE) ;
++          pFaceProps->m_pCrvClassV->SetIsCurveOwned(FALSE) ;
++          rCrvClassU = *pFaceProps->m_pCrvClassU ;
++          rCrvClassV = *pFaceProps->m_pCrvClassV ;
++          rCrvClassU.SetIsCurveOwned(bOwnedU) ;
++          rCrvClassV.SetIsCurveOwned(bOwnedV) ;
++        }
++      else
++        {
++          rCrvClassU     = *pFaceProps->m_pCrvClassU ;
++          rCrvClassV     = *pFaceProps->m_pCrvClassV ;
++        }
+       reCrossedSeam  = pFaceProps->m_eBadCrossedSeam  ;
+       reMissingSeam  = pFaceProps->m_eBadMissingSeam  ;
+       reNearMissSeam = pFaceProps->m_eBadNearMissSeam ;
+@@ -21465,11 +21498,13 @@
+   rPV.ReSet() ;
+ 
+   // when lPointCount > 1 use random sampling in V just to mix things up
+-  if(lPointCount > 1)
+-    {
+-      // seed the random number generator
+-      srand((unsigned)time(NULL)) ;
+-    }
++  // smlibpy patch: with a generator of this call's own, seeded the same each time (it seeded the
++  // process-wide rand() from the clock: the points changed from run to run); dither() is what
++  // ((double)rand()-(double)(RAND_MAX/2)) / (1.2 * (double)(RAND_MAX)) was
++  std::minstd_rand sDitherRand(1) ;
++  auto dither = [&sDitherRand]() {
++    return ((double)(sDitherRand() - std::minstd_rand::min()) / (double)(std::minstd_rand::max() - std::minstd_rand::min()) - 0.5) / 1.2 ;
++  } ;
+ 
+   // check input - return SM_ERR for degenerate surface
+   SmExtent1d sUInterval = m_vUVDomain.GetUInterval() ;
+@@ -21512,7 +21547,7 @@
+           for(jj=0,dV=sVInterval.GetMin()+dVInc;jj<jCnt;jj++,dV+=dVInc)
+             {
+               if(rUV.GetSize() == lPointCount) break ;
+-              dVDither = (lPointCount > 1) ? (((double)rand()-(double)(RAND_MAX/2)) / (1.2 * (double)(RAND_MAX))) * dVInc
++              dVDither = (lPointCount > 1) ? dither() * dVInc // smlibpy patch: dither(), not rand()
+                                            : 0.0 ;
+               rUV.Add(SmPoint2d(dU, dV + dVDither)) ;
+             }
+@@ -21646,7 +21681,7 @@
+                   for(kk=0;kk<smpCnt;kk++)
+                     {
+                       dVDither =  (lPointCount > 1)
+-                                ? (((double)rand()-(double)(RAND_MAX/2)) / (1.2 * (double)(RAND_MAX))) * 1.0
++                                ? dither() * 1.0 // smlibpy patch: dither(), not rand()
+                                 : 0.0 ;
+                       double dVNorm   =  ((double)(kk+1) + dVDither) / ((double)(smpCnt+1)) ;
+                       SmPoint3d sUVPoint ;

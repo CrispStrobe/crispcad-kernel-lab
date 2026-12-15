@@ -1,0 +1,25 @@
+--- a/SMLib/src/SmFilletSolver.cpp
++++ b/SMLib/src/SmFilletSolver.cpp
+@@ -1,3 +1,12 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmFilletSolver.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmFilletSolver::CreateCliffRollOverSideFG fails (SM_ERR_NULL_POINTER) without a side face.
++//   ProcessRollOver sets the side edge of a rail on its last segment without looking for the face
++//   beyond it, and passed the missing face on: GetSurface() on it killed the process (all-edge
++//   fillets of a box with a cone fused to it).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -6533,6 +6542,9 @@
+    double          dExtensionDist,   // in : Amount pSideFace->SurfaceCopy is extended, if extended
+    SmFilletGeom *& rpSideFG)         // out: The new FilletGeom when bTrimSideFaces == FALSE
+ {
++  // smlibpy patch: no side face to roll over onto (ProcessRollOver found none for this rail)
++  NER(pSideFace);
++
+   // locals
+   SmFilletVertex * pRailStartV    = (SmFilletVertex*)pRailOnCliff->GetVertex();
+   SmFilletVertex * pRailEndV      = (SmFilletVertex*)pRailOnCliff->GetOtherVertex(pRailStartV);

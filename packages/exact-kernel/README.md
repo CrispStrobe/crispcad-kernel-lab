@@ -2,7 +2,7 @@
 
 An exact B-rep kernel for JavaScript and TypeScript, behind a narrow `ExactKernel`
 interface, on SMLib through [`@classcad/smlibwasm`](https://github.com/awv-informatik/smlibpy)
-0.6.2. Part of the [CrispCAD kernel lab](https://github.com/CrispStrobe/crispcad-kernel-lab);
+0.6.2, built on USD BRep 1.0.2 since 0.1.15. Part of the [CrispCAD kernel lab](https://github.com/CrispStrobe/crispcad-kernel-lab);
 consumed by [CrispCAD](https://github.com/CrispStrobe/CrispCAD).
 
 - **Licence closure: MIT and Apache-2.0 only.** smlibwasm is built from source (byte-identical to
@@ -170,6 +170,13 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.15**: the kernel is USD BRep **1.0.2** (was 1.0.0), with smlibpy's kernel patches rebased onto it
+  (`kernel-patches/`, what was kept, dropped and combined in its README). Repaired against 0.1.14: Booleans of three equal
+  cylinders whose axes meet in one point (0 of 30 seam positions right before), a fillet of radius 0.0001 (58 s, now
+  under a second), and the other fixes of USD BRep's changelogs for 1.0.1 and 1.0.2. Not repaired (also wrong in USD BRep
+  1.0.2): a pipe elbow with a ball of its radius in the corner, joined to a body. The module is built from source and is
+  no longer the npm package's; `BUILD-PROVENANCE.json` records the sources, the rebased patches and two identical builds.
+  The interface is unchanged; face order may differ where two operands have coincident faces.
 - **0.1.14**: draft, sheet metal and surfaces, and the options that go with them; existing calls give
   the same results.
   - `draft(solid, faces, angle, { origin, normal })`; `chamfer(..., { reference, distance2 | angle })`;

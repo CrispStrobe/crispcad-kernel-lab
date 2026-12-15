@@ -1,0 +1,37 @@
+--- a/SMLib/src/SmEllipse.cpp
++++ b/SMLib/src/SmEllipse.cpp
+@@ -1,3 +1,15 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmEllipse.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmPolarConversion::ConvertToPolarParameter asks STEPInversion for the angle of a parameter
++//   inside the interval with a zone tolerance of rounding size. With the context's zone tolerance,
++//   STEPInversion snapped every point within 1e-7 of a closed ellipse's end to its start angle,
++//   and the conversion then returned the end angle: a cylinder, cone, sphere, torus or surface of
++//   revolution evaluated to its seam for parameters up to 1e-7 short of the end of its domain
++//   (Cylinder(10, 40) at u = 2*pi*10 - 1e-7 gave y = -2.4e-15 for -9.0e-8), and ray casts and
++//   intersections missed the hits beside the seam.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -696,7 +708,17 @@
+       case SM_EP_UNKNOWN : if(ePointType == SM_EP_UNKNOWN) WARN(_T("ConvertToPolarParameter: input dNurbsParameter classifies to UNKNONW - a bug"));
+       case SM_EP_INSIDE  : // use a conversion based arcTan2
+                            m_cpCurve->EvaluatePoint(dNurbsParameter, sPoint) ;
+-                           m_cpCurve->STEPInversion(sPoint, rdPolarParameterDeg) ;
++                           // smlibpy patch: a point inside the interval keeps its angle. With the
++                           // default zone tolerance (the context's, about 1e-5), STEPInversion
++                           // returned the start angle for every point within a hundredth of it of
++                           // a closed ellipse's end, and the seam fix below then gave the end
++                           // angle: every parameter within about 1e-7 of the end evaluated to the
++                           // end point itself (cylinders, cones, spheres, tori and surfaces of
++                           // revolution, through this conversion), and ray and curve
++                           // intersections missed points beside the seam. Only a point at the
++                           // end within rounding is the end now.
++                           m_cpCurve->STEPInversion(sPoint, rdPolarParameterDeg, NULL,
++                                                    100.0 * SM_EFF_ZERO * (1.0 + sPoint.GetMaxDimension())) ;
+                            break ;
+     } // end switch on dNurbsParameter NurbIvl classification type
+ 

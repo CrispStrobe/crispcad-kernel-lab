@@ -1,0 +1,286 @@
+--- a/SMLib/src/SmPrimitiveCreation.cpp
++++ b/SMLib/src/SmPrimitiveCreation.cpp
+@@ -1,3 +1,24 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmPrimitiveCreation.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22, last on 2026-10-23. Compiled in place
++// of the original (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmPrimitiveCreation::Boolean2D fails with SM_ERR_BAD_INTERSECTIONS when a coincident edge of
++//   either operand has an edgeuse that lies on no face (an edge the intersection left as a wire
++//   edge of a shell); it read the mark of that missing face through a null pointer, which killed
++//   the process (natively) or read low memory (WebAssembly).
++//   SmPrimitiveCreation::CreateSweepAlongPlanarPath (sweeps along mitered planar paths) deletes the
++//   curves it makes for its work on every path: the extended path segments (ExtendPathCurves wrote
++//   each extension over the pointer to the curve it extended), the copies of the profile, the
++//   cutting lines and the curves of the segments' intersections; SweepProfilesAlongPath deletes its
++//   copy of the path, and the Breps left after a failed Boolean of the segments are deleted. All
++//   were lost, about 10 kB a sweep. A cutting line the kernel cannot extend fails the sweep (it went
++//   on with a null curve).
++//   smlibpy_SetSweepProfileReference (new) gives CreateCurveSweep (with bMoveProfileCenterToPath) and
++//   CreateSweepAlongPlanarPath the point of the profile to put on the start of the path, in place of
++//   the middle of the box of the profile curves' control points: that box is larger than the curves
++//   where an arc does not span whole quadrants (or a spline's control polygon reaches past it), so a
++//   profile was swept beside its middle, and smlibpy puts a profile's own anchor on the path.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -31,6 +52,21 @@
+ #include <SmCrvOnSurf.h>
+ #endif // SM_DEBUG_CODE
+ 
++// smlibpy patch: the point of the profile that the curve sweeps put on the start of the path, where
++// one is set (smlibpy's src/cpp/ext.cpp declares the setter; the kernel runs on one thread at a time)
++static SmBoolean sm_bProfileReference = FALSE;
++static SmPoint3d sm_sProfileReference;
++
++// smlibpy patch: sets (pdPoint: x, y, z) or clears (NULL) the point of the profile curves that
++// CreateCurveSweep with bMoveProfileCenterToPath, and CreateSweepAlongPlanarPath, put on the start of
++// the path, in place of the middle of the box of the curves' control points
++void smlibpy_SetSweepProfileReference( const double* pdPoint )
++{
++  sm_bProfileReference = pdPoint ? TRUE : FALSE;
++  if ( pdPoint )
++    { sm_sProfileReference.Set( pdPoint[0], pdPoint[1], pdPoint[2] ); }
++}
++
+ // Temp define to allow switching back to old algorithms
+ #define USE_NEW_ANALYTICS
+ 
+@@ -5149,7 +5185,12 @@
+ 
+   // Move Profiles to orgin
+   SmVector3d sProfileRefPt( 0, 0, 0 );
+-  if(pOptions->bMoveProfileCenterToPath)
++  if(pOptions->bMoveProfileCenterToPath && sm_bProfileReference)
++  {
++    // smlibpy patch: the point given for the profile
++    sProfileRefPt = sm_sProfileReference;
++  }
++  else if(pOptions->bMoveProfileCenterToPath)
+   {
+     // If moving profile to center of path then we need to 
+     // compute the centroid of all of the edges.
+@@ -5581,6 +5622,38 @@
+ } // end SmPrimitiveCreation::CreateCurveSweep
+ 
+ /*******************************************************************//**
++PURPOSE: smlibpy patch: extend a path segment at its start (1) or end (2), keeping the new curve
++  in rsNewCurves and deleting the one it replaces when that was made here too.
++
++NOTES: ExtendPathCurves wrote each extension over its pointer to the curve it extended: the first
++  extension of a segment extended at both ends was lost, and so were the extended segments, which
++  nothing deleted (about 10 kB a mitered sweep with the other copies below). Where the kernel makes
++  no extension, the segment stays as it was (it went on with a null curve).
++***********************************************************************/
++static void sm_ExtendPathCurve
++(
++  const SmContext& crContext,
++  double dDistance,
++  int iStartOrEnd,
++  SmBSplineCurve*& rpPath,
++  SmTArray<SmCurve*>& rsNewCurves
++)
++{
++  SmBSplineCurve* pExtended = NULL;
++  rpPath->CreateExtendedCurve( crContext, dDistance, iStartOrEnd, SM_CT_G1, pExtended );
++  if ( pExtended == NULL )
++    { return; }
++  ULONG lIdx;
++  if ( rsNewCurves.FindElement( (SmCurve*)rpPath, lIdx ) )
++    {
++      rsNewCurves.RemoveAt( lIdx );
++      delete rpPath;
++    }
++  rpPath = pExtended;
++  rsNewCurves.Add( (SmCurve*)pExtended );
++}
++
++/*******************************************************************//**
+ PURPOSE: Copy each segment of the path and extend it by given distance
+ 
+ NOTES: Helper function for CreateSweepAlongPlanarPath
+@@ -5592,7 +5665,8 @@
+   SmBoolean bIsPathClosed, 
+   SmBoolean bIsPathPeriodic, 
+   double dDistance,
+-  SmTArray<SmCurve*>& rsExtendedPathCurves 
++  SmTArray<SmCurve*>& rsExtendedPathCurves,
++  SmTArray<SmCurve*>& rsNewCurves  // smlibpy patch: out: the curves made here, for the caller to delete
+ )
+ {
+   SmBSplineCurve* pPath = NULL;
+@@ -5621,11 +5695,11 @@
+ 
+       // do not extend if adjacent path curves are parallel
+       if(sPVBefore[1].IsParallelTo( sPVAfter[1], 2.0 ) == 0)
+-        pPath->CreateExtendedCurve( crContext, dDistance, 1, SM_CT_G1, pPath );
++        sm_ExtendPathCurve( crContext, dDistance, 1, pPath, rsNewCurves );  // smlibpy patch
+     }
+     else if ( bIsPathClosed && !bIsPathPeriodic )
+     {
+-      pPath->CreateExtendedCurve( crContext, dDistance, 1, SM_CT_G1, pPath );
++      sm_ExtendPathCurve( crContext, dDistance, 1, pPath, rsNewCurves );  // smlibpy patch
+     }
+ 
+     if( pPathAfter )
+@@ -5635,11 +5709,11 @@
+ 
+       // do not extend if adjacent path curves are parallel
+       if ( sPVBefore[1].IsParallelTo( sPVAfter[1], 2.0 ) == 0 )
+-        { pPath->CreateExtendedCurve( crContext, dDistance, 2, SM_CT_G1, pPath ); }
++        { sm_ExtendPathCurve( crContext, dDistance, 2, pPath, rsNewCurves ); }  // smlibpy patch
+     }
+     else if( bIsPathClosed && !bIsPathPeriodic )
+     {
+-      pPath->CreateExtendedCurve( crContext, dDistance, 2, SM_CT_G1, pPath );
++      sm_ExtendPathCurve( crContext, dDistance, 2, pPath, rsNewCurves );  // smlibpy patch
+     }
+ 
+     rsExtendedPathCurves.Add( (SmCurve*)pPath );
+@@ -5677,6 +5751,9 @@
+ 
+   // Get midpoint of profile curves
+   SmVector3d mid = sBBoxTotal.GetMid();
++  // smlibpy patch: or the point given for the profile
++  if ( sm_bProfileReference )
++    { mid = sm_sProfileReference; }
+ 
+   SmVector3d sXAxis( 1, 0, 0 ), sYAxis( 0, 1, 0 ), sZAxis( 0, 0, 1 );
+ 
+@@ -5780,10 +5857,22 @@
+   sOptions.bMoveProfileCenterToPath = bMoveProfileCenterToPath;
+   sOptions.bOrientProfilePerpendicularToPath = FALSE;
+ 
++  // smlibpy patch: PositionProfileCurves put the point given for the profile on the start of this
++  // path; the sweep keeps it there (and the point is given back after it)
++  SmBoolean bReference = sm_bProfileReference;
++  SmPoint3d sReference = sm_sProfileReference;
++  if ( bReference )
++    { bsPath->EvaluatePoint( bsPath->GetNaturalInterval().GetMin(), sm_sProfileReference ); }
++
+   SmPrimitiveCreation pPC( pBrep->GetInfiniteRegion() );
+   pPC.CreateCurveSweep( rProfileCurves, bsPath, pScaleReference, pScaleCurve, dTol,
+                         &sOptions, startFaces, sideFaces, endFaces, FALSE );
+ 
++  sm_sProfileReference = sReference;  // smlibpy patch
++  // smlibpy patch: CreateCurveSweep works on copies of its own (SmApiCreateCurveSweep copies the
++  // curves it gives it); this copy of the path was lost with every segment.
++  delete crvCopy; crvCopy = NULL; bsPath = NULL;
++
+   if ( bCapStart == FALSE )
+   {
+     pBrep->m_bEditingEnabled = TRUE;
+@@ -5882,6 +5971,13 @@
+   }
+ #endif // SM_DEBUG_CODE
+ 
++  // smlibpy patch: the curves this function makes for its work (the extended path segments,
++  // the copies of the profile, the cutting lines and the curves of the Brep intersections),
++  // deleted when it returns, on every path. None of them went into a Brep: CreateCurveSweep
++  // and ProjectAndTrim work on copies of their own. They were all lost, about 10 kB a sweep.
++  SmTArray <SmCurve*> sTempCurves;
++  SmObjsDelete<SmCurve*> sCleanTempCurves( &sTempCurves );
++
+   // Extend all the path curves at start and end to make sure sweeps go past corner
+   // We cannot go too far for fear of causing second intersection
+   SmTArray <SmCurve*> sExtendedPathCurves;
+@@ -5890,7 +5986,8 @@
+                     bIsPathClosed,
+                     bIsPathPeriodic,
+                     dDistToExtend,
+-                    sExtendedPathCurves );
++                    sExtendedPathCurves,
++                    sTempCurves );  // smlibpy patch
+ 
+ #ifdef SM_DEBUG_CODE
+   if ( bDebugMe ) {
+@@ -5942,6 +6039,7 @@
+     // position profile curves at the start of the path segment
+     sNewProfileCurves.RemoveAll();
+     PositionProfileCurves( crContext, rProfileCurves, dTol, pExtendedPath, sNewProfileCurves );
++    sTempCurves.Append( sNewProfileCurves );  // smlibpy patch: the copies, deleted at the end
+ 
+     // sweep the profiles along this path segment creating new brep
+     pBrepAfter = new (crContext)SmBrep();
+@@ -6017,9 +6115,12 @@
+ 
+         // Creating a line from the corner where the paths meet to the approx end point
+         SmBSplineCurve::CreateLineSegment( crContext, 3, sPVAfter[0], sCuttingPt, pCutLine );
++        sTempCurves.Add( pCutLine );  // smlibpy patch
+ 
+         // Now extend the line backwards
++        pTempCuttingCrv = NULL;  // smlibpy patch
+         pCutLine->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pTempCuttingCrv );
++        if ( pTempCuttingCrv ) { sTempCurves.Add( pTempCuttingCrv ); }  // smlibpy patch
+ 
+ #ifdef SM_DEBUG_CODE
+         if(bDebugMe)
+@@ -6043,6 +6144,7 @@
+         {
+           SmTArray <SmCurve*> sIntersectionCrvs;
+           pBrepBefore->BrepIntersect( crContext, pBrepAfter, dTol, 2.0, sIntersectionCrvs, NULL );
++          sTempCurves.Append( sIntersectionCrvs );  // smlibpy patch: the caller's to delete
+ 
+ #ifdef SM_DEBUG_CODE
+           if(bDebugMe)
+@@ -6128,8 +6230,11 @@
+                   {
+                     SmBSplineCurve* pCrv = NULL;
+                     SmBSplineCurve::CreateLineSegment( crContext, 3, sBestPt, sBestPt2, pCrv );
++                    sTempCurves.Add( pCrv );  // smlibpy patch: and each curve made from it
+                     pCrv->CreateExtendedCurve( crContext, dDistToExtend, 0, SM_CT_G1, pCrv );
+-                    pCrv->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pCuttingCrv );
++                    if ( pCrv ) { sTempCurves.AddUnique( pCrv ); }
++                    if ( pCrv ) { pCrv->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pCuttingCrv ); }
++                    if ( pCuttingCrv ) { sTempCurves.AddUnique( pCuttingCrv ); }
+                   }
+               }
+ 
+@@ -6215,7 +6320,11 @@
+         // How can I determine the correct distance???
+         sCuttingPt = sPVAfter[0] + (sAverageDir * 50);
+         SmBSplineCurve::CreateLineSegment( crContext, 3, sPVAfter[0], sCuttingPt, pCutLine );
++        sTempCurves.Add( pCutLine );  // smlibpy patch
++        pCuttingCrv = NULL;           // smlibpy patch
+         pCutLine->CreateExtendedCurve( crContext, 50, 1, SM_CT_G1, pCuttingCrv );
++        if ( pCuttingCrv == NULL ) { SER_DELETE_ALL_PARTS( SM_ERR, sNewBreps ); }  // smlibpy patch: it went on with a null curve
++        sTempCurves.Add( pCuttingCrv );                 // smlibpy patch
+ 
+         // determine reference points on either side of the cutting line
+         if(pBrepBefore == pBrepAfter)
+@@ -6307,9 +6416,11 @@
+     sBoolTree.Add( 0 - 1 ); // Convert to different form of Boolean numbering
+   }
+ 
+-  SER( SmMerge::BooleanTrees( sOrderedBreps, sBoolTree ) );
++  // smlibpy patch: on failure, the Breps left in sOrderedBreps (BooleanTrees deletes the ones it
++  // took, see the patched SmMerge.cpp) were lost.
++  SER_DELETE_ALL_PARTS( SmMerge::BooleanTrees( sOrderedBreps, sBoolTree ), sOrderedBreps );
+   if ( sOrderedBreps.GetSize() != 1 )
+-    { SER( SM_ERR ); } // Something went wrong
++    { SER_DELETE_ALL_PARTS( SM_ERR, sOrderedBreps ); } // Something went wrong
+ 
+   pSweepBrep = sOrderedBreps[0];
+ 
+@@ -7938,6 +8049,10 @@
+           SmEdgeuse * pEU   = sEdgeuses[jj];
+           SmFace    * pF = pEU->GetFace();
+ 
++          // smlibpy patch: an edgeuse of a wire edge lies on no face; the regions cannot be
++          // classified along this edge, so the Boolean fails rather than read through NULL
++          if (pF == NULL) { return SM_ERR_BAD_INTERSECTIONS; }
++
+           // If the face is marked we already classified it
+           if (pF->IsMarked(eBrepMarkType)) { continue; }
+           pF->Mark(eBrepMarkType);
+@@ -7975,6 +8090,9 @@
+           SmEdgeuse *pEU    = sEdgeuses[jj];
+           SmFace    *pOFace = pEU->GetFace();
+ 
++          // smlibpy patch: as above, for the other operand's edge
++          if (pOFace == NULL) { return SM_ERR_BAD_INTERSECTIONS; }
++
+           // If the face is marked we already classified it
+           if (pOFace->IsMarked(eOtherMarkType)) { continue; }
+           pOFace->Mark(eOtherMarkType);

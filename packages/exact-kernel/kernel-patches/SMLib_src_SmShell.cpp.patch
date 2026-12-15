@@ -1,0 +1,77 @@
+--- a/SMLib/src/SmShell.cpp
++++ b/SMLib/src/SmShell.cpp
+@@ -1,3 +1,12 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmShell.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-22. Compiled in place of the original
++// (see third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmShell::IsInnerShellOf picks the directions of its rays from wire and vertex shells with a
++//   generator of its own with a fixed seed; it reseeded the process-wide rand() from the clock,
++//   so the directions changed from run to run (SmFace::GetPointsInFace, for faceuse shells, has
++//   the same change).
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -8,6 +17,8 @@
+ 
+ #include "StdAfx.h"
+ 
++#include <random> // smlibpy patch: std::minstd_rand for IsInnerShellOf
++
+ #include <SmShell.h>
+ 
+ #include <SmTopologySolver.h>                   
+@@ -866,6 +877,13 @@
+   // search the faceuses of the shells for likely ray casts (those that hit only faces)
+   ULONG ii, jj, kk ;
+   ULONG lSmpCnt = 3 ;
++  // smlibpy patch: ray directions from a generator of this call's own, seeded the same each time
++  // (it seeded the process-wide rand() from the clock); unit() is what
++  // ((double)rand()) / ((double)RAND_MAX) was
++  std::minstd_rand sDirRand(1) ;
++  auto unit = [&sDirRand]() {
++    return (double)(sDirRand() - std::minstd_rand::min()) / (double)(std::minstd_rand::max() - std::minstd_rand::min()) ;
++  } ;
+   SmTArray<SmFaceuse *> sInnerFaceuses ;
+   SmTArray<SmEdge *> sInnerWireEdges ;
+   SmVertex *pInnerShellVertex = GetVertex() ; 
+@@ -885,16 +903,16 @@
+       if(IsFaceuseShell())     { pInnerFaceuse->GetPointsInFace(lSmpCnt, sSmpUV, sSmpPV) ; }
+       else if(IsWireShell())   { SmExtent1d sIvl = pInnerWireEdge->GetInterval() ;
+                                  SmPoint3d sPoint, sDir ;
+-                                 srand((unsigned)time(NULL)) ;
++                                 // smlibpy patch: no srand((unsigned)time(NULL)): unit() instead of rand()
+                                  for(jj=0;jj<lSmpCnt;jj++)
+                                    {
+                                      SmCurve *pCurve = pInnerWireEdge->GetCurve() ;
+                                      // sample the curve and pick varying directions for the vector
+                                      pCurve->EvaluatePoint(sIvl.Evaluate((double)(jj + 1) / (double)(lSmpCnt + 1)),
+                                                            sPoint) ;
+-                                     sDir.Set( 2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0 ,
+-                                               2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0 ,
+-                                               2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0) ;
++                                     sDir.Set( 2.0*unit() - 1.0 ,
++                                               2.0*unit() - 1.0 ,
++                                               2.0*unit() - 1.0) ;
+                                      sDir.Unitize() ;
+                                      sSmpPV.Add(sPoint) ;
+                                      sSmpPV.Add(sDir) ;
+@@ -902,13 +920,13 @@
+                                }
+       else if(IsVertexShell()) { SmVector3d sPoint = pInnerShellVertex->GetPoint() ;
+                                  SmVector3d sDir ;
+-                                 srand((unsigned)time(NULL)) ;
++                                 // smlibpy patch: no srand((unsigned)time(NULL)): unit() instead of rand()
+                                  for(jj=0;jj<lSmpCnt;jj++)
+                                    {
+                                      // pick varying directions for the vector
+-                                     sDir.Set( 2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0 ,
+-                                               2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0 ,
+-                                               2.0*(((double)rand()) / ((double)RAND_MAX)) - 1.0) ;
++                                     sDir.Set( 2.0*unit() - 1.0 ,
++                                               2.0*unit() - 1.0 ,
++                                               2.0*unit() - 1.0) ;
+                                      sDir.Unitize() ;
+                                      sSmpPV.Add(sPoint) ;
+                                      sSmpPV.Add(sDir) ;

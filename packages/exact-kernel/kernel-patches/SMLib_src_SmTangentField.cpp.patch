@@ -1,0 +1,47 @@
+--- a/SMLib/src/SmTangentField.cpp
++++ b/SMLib/src/SmTangentField.cpp
+@@ -1,3 +1,17 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmTangentField.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-26. Compiled in place of the original (see
++// third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmTangentField::Evaluate takes the derivative of the field between two points of the field
++//   as projected onto the surface, past the zones at the ends where EvaluatePoint returns the
++//   stored end values. Its divided difference ran from the parameter on: from a point in the
++//   zone at the start it began at the stored value and ended in the projected field, (t + h) / h
++//   times too large. SmCurve::ApproximateCurve, which steps in from an end by 1e-4 of the first
++//   span for a tangent that is not zero, came there when that span was shorter than 1e-4, and
++//   the cross tangents of the Coons patches of SmBSplineSurface::CreateCornerBlend got end
++//   derivatives (their twists) 1.85 and 2.7 times too large: a round hole whose rim touches
++//   a B-spline sheet's knot lines where the patch's corners are was filled 7 degrees off.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -323,10 +337,23 @@
+       // We should also check if we're at the bottom or top of domain.
+       SER(EvaluatePoint(dParameter,aPointAndDerivatives[0]));
+       double dDeltaT = 1.0e-8;
+-      double dParam1 = dParameter + dDeltaT;
+-      SmVector3d sTangent1;
++      // smlibpy patch: the difference is taken between two points of the projected field, past
++      // the zones at the ends where EvaluatePoint returns the stored end values (within 1e-8 of
++      // them); it was taken from dParameter on, and came out (t + h) / h times too large where t,
++      // a parameter that far from the start, lay in that zone and t + h past it.
++      SmExtent1d sIvl    = GetNaturalInterval();
++      double     dZone   = 2.0e-8 + 2.0*SM_EFF_ZERO;
++      double     dParam0 = dParameter;
++      if (sIvl.GetLength() > 2.0*dZone + dDeltaT)
++        {
++          dParam0 = smos_Max(dParam0, sIvl.GetMin() + dZone);
++          dParam0 = smos_Min(dParam0, sIvl.GetMax() - dZone - dDeltaT);
++        }
++      double dParam1 = dParam0 + dDeltaT;
++      SmVector3d sTangent0, sTangent1;
++      SER(EvaluatePoint(dParam0,sTangent0));
+       SER(EvaluatePoint(dParam1,sTangent1));
+-      SmVector3d sDiff = sTangent1 - aPointAndDerivatives[0];
++      SmVector3d sDiff = sTangent1 - sTangent0;
+       aPointAndDerivatives[1] = sDiff / dDeltaT;
+       return SM_SUCCESS;
+     }

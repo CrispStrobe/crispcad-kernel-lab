@@ -1,0 +1,36 @@
+--- a/SMLib/src/SmSurfaceDropCurve.cpp
++++ b/SMLib/src/SmSurfaceDropCurve.cpp
+@@ -1,3 +1,15 @@
++// smlibpy patch -- modified copy of usd-brep 1.0.0 (c9c5979) source/SMLib/src/SmSurfaceDropCurve.cpp,
++// changed for smlibpy by AWV Informatik AG on 2026-10-23. Compiled in place of the original (see
++// third_party/patches/README.md). Every change is marked "smlibpy patch":
++//   SmSurfaceDropCurve::DoTrace tests smlibpy's deadline (SMLIBPY_DEADLINE_ER in
++//   third_party/patches/SMLib/inc/SmMessages.h) when it starts, and
++//   SmSurfaceDropCurve::FindBoundaryStartPoints before each iso boundary curve of the surface it
++//   intersects with the curve, where it already fails when that intersection fails: past the
++//   deadline a curve drops to a surface as a drop that failed. The UV trim curves of a Boolean's
++//   gap closing in the enclosure example's patching (SmEdgeuse::CreateUVTrimCurve under
++//   SmTopologyIntersector::IIREdgeBrep) took seconds here in smlibwasm once the deadline had passed.
++// The original notices follow unchanged.
++//
+ // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ // SPDX-License-Identifier: Apache-2.0
+ 
+@@ -841,6 +853,8 @@
+   ULONG lNumIsos = sIsoCurves.GetSize();
+   for (ULONG ii=0; ii<lNumIsos; ii++)
+     {
++      SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+       SmBSplineCurve *pIsoCurve = sIsoCurves[ii];
+       if (pIsoCurve == NULL) { SM_ASSERT_ERR_MSG(_T("SmSurfaceDropCurve::FindBoundaryStartPoints: Encountered a pSurface->CreateIsoParametricCurve() output rpNewIsoCurve == NULL value. This is a bug in method CreateIsoParametricCurve()")) ; continue; }
+ 
+@@ -1615,6 +1629,8 @@
+   if (pdOptApproxTol3d) { m_dThisApproxTol3d = *pdOptApproxTol3d; }
+   if (pdOptAngTolRad)          { m_dThisAngTolRad   = *pdOptAngTolRad; }
+ 
++  SMLIBPY_DEADLINE_ER() ; // smlibpy patch: give up past smlibpy's deadline (see SmMessages.h)
++
+   // get and checkout surface cache
+   SmSurfaceCache *pSC1 = smsurf_GetSurfaceCache(m_cpSurface); NER(pSC1);
+   SmCacheCheckOutIn sCheckIO(pSC1);

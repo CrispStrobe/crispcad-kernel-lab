@@ -10,8 +10,8 @@
 # 1. smlibwasm from source: the tree in SMLIBWASM_BUILD (the OUT of an earlier
 #    scripts/build-smlibwasm.sh), or a fresh build-smlibwasm.sh run (Emscripten SDK in EMSDK_DIR,
 #    1.8 GB, kept; see BUILD-WASM.md). Every file must have its pinned sha256.
-# 2. The npm package @classcad/smlibwasm@<version>: its tarball must have the pinned integrity
-#    (sha512), and every pinned file in it the pinned sha256, so source build = pins = npm.
+# 2. (Until 0.1.14 the npm package @classcad/smlibwasm@<version> was compared here as well. Since 0.1.15 the
+#    module is built on USD BRep 1.0.2 and has no npm counterpart; see BUILD-PROVENANCE.json.)
 # 3. The source-built tree goes into this package's node_modules/@classcad/smlibwasm (where
 #    scripts/build.mjs takes it from), the package is built and tested, and `npm pack` writes the
 #    tarball, whose dist/smlibwasm.wasm and dist/bundle-inputs.json are checked once more.
@@ -30,7 +30,6 @@ fail() { echo "release: $*" >&2; exit 1; }
 pin() { node -p "const p = require('$PKG/BUILD-PROVENANCE.json'); $1"; }
 
 VERSION=$(pin p.version)
-INTEGRITY=$(pin p.npm.integrity)
 WASM_SHA=$(pin "p.files['wasm/smlibwasm.wasm']")
 [ ! -e "$INSTALLED" ] || fail "$INSTALLED exists; remove it first (the release installs the source build there)"
 
@@ -44,13 +43,7 @@ else
 fi
 node "$PKG/scripts/smlibwasm-provenance.mjs" "$BUILD" || fail "the source build differs from BUILD-PROVENANCE.json"
 
-echo "== 2. npm @classcad/smlibwasm@$VERSION"
-packed=$(cd "$TMP" && npm pack --silent "@classcad/smlibwasm@$VERSION")
-got=sha512-$(openssl dgst -sha512 -binary "$TMP/$packed" | openssl base64 -A)
-[ "$got" = "$INTEGRITY" ] || fail "npm tarball integrity $got, pinned $INTEGRITY"
-mkdir "$TMP/npm" && tar -xzf "$TMP/$packed" -C "$TMP/npm"
-node "$PKG/scripts/smlibwasm-provenance.mjs" "$TMP/npm/package" || fail "the npm package differs from BUILD-PROVENANCE.json"
-echo "source build = BUILD-PROVENANCE.json = npm ($INTEGRITY)"
+echo "== 2. no comparison with npm: since 0.1.15 the module is built on USD BRep 1.0.2 (BUILD-PROVENANCE.json, npmEquivalence)"
 
 echo "== 3. build, test and pack @crispcad/exact-kernel on the source build"
 mkdir -p "$(dirname "$INSTALLED")"
