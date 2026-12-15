@@ -192,6 +192,24 @@ export interface StepImport {
   structure: 'assembly' | 'flat' | 'unknown';
 }
 
+/** Options of `importBrepBodies` (since 0.1.16). */
+export interface BrepImportOptions {
+  /** Refuse files with more solids than this (default 1,000). Counted after reading. */
+  maxBodies?: number;
+}
+/** One solid of an OpenCASCADE .brep file, read by `importBrepBodies` (since 0.1.16). */
+export interface BrepImportBody { solid: ExactSolid }
+/** What `importBrepBodies` read (since 0.1.16). The format has no names, colours or units. */
+export interface BrepImport {
+  /** Each solid of the file's shape, in the file's order (a compound's solids one by one). A closed
+   * shell that is no solid's is read as a solid. */
+  bodies: BrepImportBody[];
+  /** Open shells and faces of the file that are no solid's: not imported, counted here. */
+  sheets: number;
+  /** The reader's warnings (curves and points left out, repairs), collected while it ran. */
+  notes: string[];
+}
+
 export type ExactKernelErrorCode =
   /** The request is well formed but this backend has no exact construction for it. */
   | 'unsupported'
@@ -356,6 +374,18 @@ export interface ExactKernel {
    * reader had to repair (heal or stitch) are read, and each repair is listed in `notes`.
    */
   importStepBodies(data: string | Uint8Array, options?: StepImportOptions): StepImport;
+  /**
+   * Strict exact import of an OpenCASCADE .brep file (since 0.1.16): the text of an ASCII file
+   * ("CASCADE Topology" V1 to V3), or the bytes of an ASCII or binary one. Every solid of the file's
+   * shape as its own closed solid, in file order, placed as the file places it (its numbers taken
+   * as millimetres; the format has no units, names or colours). Open shells and faces are not
+   * imported and are counted in `sheets`; curves and points outside faces are left out with a
+   * note. The file is refused as a whole, never read in part: `invalid-input` for input that is
+   * not a .brep file or cannot be parsed (cut short, malformed), `unsupported` for a file without
+   * faces, a solid the reader cannot build, a solid that is not valid and closed, or more solids
+   * than `maxBodies`; `kernel-failure` for anything else the kernel reports.
+   */
+  importBrepBodies(data: string | Uint8Array, options?: BrepImportOptions): BrepImport;
 
   memory(): KernelMemory;
   /** Run `fn`, freeing every kernel object it made that its result does not hold. */

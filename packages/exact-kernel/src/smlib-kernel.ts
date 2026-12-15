@@ -16,9 +16,10 @@
 // lazily in createSmlibKernel and never at module load.
 import {
   ExactKernelError,
-  type BoundingBox, type ChamferOptions, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type TriangleMesh, type Vec3,
+  type BoundingBox, type ChamferOptions, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type BrepImport, type TriangleMesh, type Vec3,
 } from './exact-kernel.ts';
 import { readStepStructure } from './step-structure.ts';
+import { BrepInstanceError, separateInstances } from './brep-instances.ts';
 import { placedCopy, type CopySignature } from './rigid-fit.ts';
 import { call, createContext, outlineOf, partOf, polygonOf, sketchOf, solidOf, vec, type Ctx, type Part, type Smlib } from './smlib-context.ts';
 import { compatibleSections, originOrders, type LoftPairing, type P3 } from './compatible-sections.ts';
@@ -575,6 +576,64 @@ function importStepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: numbe
   return { bodies, notes, structure };
 }
 
+/** A .brep reader message without its function prefix. */
+const brepMessage = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^fromBrep: /, '');
+
+/** Bytes of an ASCII .brep file: its banner within the first 512 bytes. */
+function isAsciiBrep(data: Uint8Array): boolean {
+  return String.fromCharCode(...data.subarray(0, 512)).includes('CASCADE Topology');
+}
+
+function importBrepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: number): BrepImport {
+  if (typeof data !== 'string' && !(data instanceof Uint8Array)) invalid('.brep input must be text or bytes (a Uint8Array).');
+  if (!data.length) invalid('The .brep file is empty.');
+  // Shapes used at several places (FreeCAD's padded circles, revolved faces) are written once per
+  // place first: the reader places a shared shape by its first use only (src/brep-instances.ts).
+  // Binary files are read as they are.
+  let input: string | Uint8Array = data;
+  try {
+    if (typeof data === 'string') input = separateInstances(data);
+    else if (isAsciiBrep(data)) input = separateInstances(stepText(data));
+  } catch (error) {
+    if (error instanceof BrepInstanceError) throw new ExactKernelError('invalid-input', `The .brep file is malformed: ${error.message}.`, { cause: error });
+    throw error;
+  }
+  const notes: string[] = [];
+  let result: unknown;
+  sm.setWarningHandler(message => { notes.push(String(message).replace(/^fromBrep: /, '')); });
+  try {
+    // strict: a solid, shell or face the reader cannot build refuses the file instead of being left out.
+    result = sm.fromBrep(input, { strict: true, check: true });
+  } catch (error) {
+    const message = brepMessage(error);
+    if (error instanceof sm.KernelError) throw new ExactKernelError('kernel-failure', `SMLib fromBrep failed: ${message}`, { cause: error });
+    if (error instanceof sm.ModelingError) throw new ExactKernelError('unsupported', `The .brep file cannot be read exactly: ${message}`, { cause: error });
+    if (/holds no solid, shell or face/.test(message)) throw new ExactKernelError('unsupported', 'The .brep file holds no faces (only wires, edges or points).', { cause: error });
+    if (/has no "CASCADE Topology" banner/.test(message)) throw new ExactKernelError('invalid-input', 'This is not a .brep file: it has no "CASCADE Topology" banner.', { cause: error });
+    // Parse errors (cut short, malformed) and anything else the reader refuses.
+    throw new ExactKernelError('invalid-input', `The .brep file is malformed: ${message}`, { cause: error });
+  } finally {
+    sm.setWarningHandler(ignoreWarning);
+  }
+  const found: unknown[] = Array.isArray(result) ? [...result] : [result];
+  const solids = found.filter((b): b is Part => b instanceof sm.Part);
+  const sheets = found.length - solids.length;
+  const dispose = (list: unknown[]) => list.forEach(b => (b as { dispose?: () => void })?.dispose?.());
+  dispose(found.filter(b => !(b instanceof sm.Part)));
+  try {
+    if (solids.length > maxBodies) throw new ExactKernelError('unsupported', `The .brep file holds ${solids.length} solids; at most ${maxBodies} can be imported.`);
+    solids.forEach((b, i) => {
+      const valid = call('isValid', () => b.isValid());
+      const volume = valid ? call('volume', () => b.volume) : 0;
+      if (!valid || !(volume > 0)) throw new ExactKernelError('unsupported', `The .brep file's solid ${i + 1} is not a valid closed solid.`);
+    });
+  } catch (error) {
+    dispose(solids);
+    throw error;
+  }
+  return { bodies: solids.map(part => ({ solid: solidOf(part) })), sheets, notes };
+}
+
 /** A placement given to exportStep: finite, with a proper orthonormal rotation. */
 function checkPlacement(placement: StepPlacement, i: number): StepPlacement {
   const bad = () => invalid(`The placement of STEP body ${i + 1} must be { rotation: 3 rows of 3 numbers, proper and orthonormal, translation: [x, y, z] }.`);
@@ -721,7 +780,7 @@ function exportStep(sm: Smlib, input: ExactSolid | readonly StepExportBody[], op
   }));
 }
 
-function exchange({ sm, solid }: Ctx): Pick<ExactKernel, 'tessellate' | 'exportStl' | 'exportStep' | 'importStep' | 'importStepBodies'> {
+function exchange({ sm, solid }: Ctx): Pick<ExactKernel, 'tessellate' | 'exportStl' | 'exportStep' | 'importStep' | 'importStepBodies' | 'importBrepBodies'> {
   return {
     tessellate: (s, options = {}): TriangleMesh => {
       const { tolerance, angle } = tolerances(options);
@@ -752,6 +811,11 @@ function exchange({ sm, solid }: Ctx): Pick<ExactKernel, 'tessellate' | 'exportS
       const maxBodies = options.maxBodies ?? DEFAULT_MAX_STEP_BODIES;
       if (!Number.isInteger(maxBodies) || maxBodies < 1) invalid('maxBodies must be a positive whole number.');
       return importStepBodies(sm, data, maxBodies);
+    },
+    importBrepBodies: (data, options = {}) => {
+      const maxBodies = options.maxBodies ?? DEFAULT_MAX_STEP_BODIES;
+      if (!Number.isInteger(maxBodies) || maxBodies < 1) invalid('maxBodies must be a positive whole number.');
+      return importBrepBodies(sm, data, maxBodies);
     },
   };
 }

@@ -79,7 +79,7 @@ about world Z.
 | Sheets (`k.sheet`, 0.1.14) | Open surfaces with a handle type of their own, `ExactSheet`: `grid`, `fitPoints` (point cloud, with a `FitReport`), `nurbs`, `ruled`, `facesOf`, `stitch` (a solid when it closes, with a `StitchReport`), `fill`, `fillet` (round or flat blend between two surfaces), `thicken` (to a solid), `split` (a solid by a sheet), `trim` (a sheet by a solid), `translate`/`rotate`/`mirror`/`scale`, `area`, `bbox`, `topology`, `problems`, `tessellate`, `exportStep` (an open shell), and for faces of solids and sheets `nurbsOf` and `curvatureAt` |
 | Sheet metal (`k.sheetMetal`, 0.1.14) | `fold`, `flange`, `bends` (also of imported parts), `unfold`, `flatPattern` (flat solid, outline, bend lines with angle, radius, allowance and direction), `flatPatternDxf`, `bendAllowance`, `bendDeduction`; K-factor as a number, `'din6935'`, a table over radius / thickness or by radius |
 | Measures | `volume`, `area`, `bbox` (exact, see below), `massProperties` (centroid, inertia, principal moments/axes), `isValid`, `solidCount`, `components` |
-| Exchange | `tessellate` (positions, vertex normals, indices), `exportStl` (binary), `exportStep` (one solid, or since 0.1.10 a list of `{ solid, name, color }` bodies, each written under its own name and colour in one product named by `{ product }`), `importStep` (exact, lenient, bodies joined), `importStepBodies` (exact, strict, one solid per body, since 0.1.11 with each body's place in the product structure, since 0.1.12 with placed copies of repeated parts; below); since 0.1.12 `exportStep` bodies with a `placement` are written as an assembly |
+| Exchange | `tessellate` (positions, vertex normals, indices), `exportStl` (binary), `exportStep` (one solid, or since 0.1.10 a list of `{ solid, name, color }` bodies, each written under its own name and colour in one product named by `{ product }`), `importStep` (exact, lenient, bodies joined), `importStepBodies` (exact, strict, one solid per body, since 0.1.11 with each body's place in the product structure, since 0.1.12 with placed copies of repeated parts; below); since 0.1.12 `exportStep` bodies with a `placement` are written as an assembly; since 0.1.16 `importBrepBodies` (below) |
 | Runtime | `memory`, `scope`, `name`, `version`, `licence` (`MIT AND Apache-2.0`); on the SMLib kernel (`SmlibKernel`) also `setGuardSeconds`, `guardSeconds`, `maxMemoryBytes` |
 
 Also exported: `convexHull` (exact hull as planar faces, up to `MAX_HULL_POINTS` = 1024 distinct
@@ -163,6 +163,7 @@ Nothing falls back to a mesh.
 | `tests/step-instances.test.ts` | Repeated parts: the OpenCASCADE panel's standoffs and screws as placed copies of their first occurrence; an exported assembly (three placements of one bolt, turned and moved) read back with the same products, occurrence names, placements and colour; a mirror image never taken for a copy; improper placements refused. |
 | `tests/step-structure.test.ts` | The product structure of `importStepBodies`: an OpenCASCADE assembly with repeated parts, each instance under its own occurrence name at the placement the reader used; one product per body in files without assemblies and in the kernel's own STEP; nested occurrences and STEP string escapes from text (`readStepStructure`), and text that is not STEP refused. |
 | `tests/step-import.test.ts` | `importStepBodies`: round trips of filleted, shelled, drilled, revolved and rotated solids (volume, area at 1e-9, box at 1e-6 mm, twice through the kernel's own STEP); several bodies kept apart in file order; bytes; an inch file in millimetres; OpenCASCADE 7.6 seed parts and an AP242 file with names and colours; refusal of non-STEP, malformed and truncated text, a file without a solid, an unknown surface entity in one of two bodies, a sheet, a solid with a missing face and `maxBodies`, with no kernel objects left behind. |
+| `tests/brep-import.test.ts` | `importBrepBodies` (0.1.16): six shapes saved by FreeCAD 0.21.2, 1.0.2 and 26.3 with shared sub-shapes (volume and area within 1e-9 of FreeCAD's, as text and bytes); a plate with two holes written by OpenCASCADE 7 (V3, located faces; volume and area within 1e-8 of OpenCASCADE's own measures, box, 8 faces); hand-written "CASCADE Topology V1" files: a box as text and bytes, a compound of two placements in file order, a closed shell (read as a solid) and an open one (counted in `sheets`); refusal of empty, non-.brep, cut-short and face-less files and of `maxBodies`, with no kernel objects left behind. |
 | `tests/licence.test.ts` | `npm pack`s the package, unpacks the tarball and fails on any file without a known MIT or Apache-2.0 licence, on copyleft or font licence texts, on any of the upstream font's data, on runtime dependencies, and on any reference to OpenCASCADE or its JavaScript bindings outside smlibwasm's `.brep` file-format strings. |
 
 Results with `@classcad/smlibwasm` 0.6.2 (Apple M1, Node 26.4): 27/27 parts, worst relative
@@ -170,6 +171,23 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.16**: `importBrepBodies(data, { maxBodies })` reads an OpenCASCADE .brep file (ASCII text, "CASCADE Topology"
+  V1 to V3, or the bytes of an ASCII or binary file, as OpenCASCADE-based tools such as FreeCAD write their shapes) with
+  smlibwasm's own .brep reader, strictly: each solid of the file's shape becomes its own closed solid, in file order,
+  placed as the file places it; a closed shell that is no solid's is read as a solid; open shells and faces are not
+  imported and are counted in `sheets`; the reader's warnings are in `notes`. Refused as a whole: input that is not a
+  .brep file or does not parse (`invalid-input`), a file without faces, a solid the reader cannot build or that is not
+  valid and closed, more solids than `maxBodies` (default 1,000) (`unsupported`). The format has no names, colours or
+  units. Before reading, shapes that the file uses at several places (a cylinder's top circle is its bottom circle used
+  again higher up, as FreeCAD writes every padded circle, arc and revolved face) are written once per place
+  (`src/brep-instances.ts`, from the format's public description): smlibwasm 0.6.2's reader places a shared shape by its
+  first use only and refused such files with "Gap between edge endPoints exceeds tolerance". Checked on 81 solids
+  saved by FreeCAD 0.21.2, 1.0.2 and 26.3 (Part primitives and Booleans, PartDesign pads, pockets, revolutions,
+  patterns, holes, fillets and chamfers): every volume within 1e-9 of FreeCAD's own. Binary files are read as they
+  are, without that step. The module is unchanged (the same source build as 0.1.15); only the JavaScript bundle and
+  the types grow.
+  Tests: `tests/brep-import.test.ts` (a plate written by OpenCASCADE 7, six shapes saved by FreeCAD in
+  `tests/fixtures/freecad-brep/`, hand-written V1 files, refusals).
 - **0.1.15**: the kernel is USD BRep **1.0.2** (was 1.0.0), with smlibpy's kernel patches rebased onto it
   (`kernel-patches/`, what was kept, dropped and combined in its README). Repaired against 0.1.14: Booleans of three equal
   cylinders whose axes meet in one point (0 of 30 seam positions right before), a fillet of radius 0.0001 (58 s, now
