@@ -199,3 +199,39 @@ describe('importBrepBodies: shapes saved by FreeCAD', () => {
     expect(k.topology(solid).faces).toHaveLength(3);
   }));
 });
+
+/** Shapes from the FreeCAD parts library (CC-BY-3.0; tests/fixtures/freecad-library/README.md), with FreeCAD 1.0.2's
+ * own volume and area (curved faces: FreeCAD integrates them to about 1e-6) and box. */
+const LIBRARY: [file: string, volume: number, area: number, min: V3, max: V3, healed: boolean][] = [
+  ['feeder_pulley_9mm-PartShape4.brp', 28.274333882308138, 51.83627878423158, [-1.5, -1.5, -4], [1.5, 1.5, 0], false],
+  ['DIN471_CLASS_A_M32RetainingRings-PartShape1.brp', 259.337649300618, 526.8066758208886, [-18.407914, 0, 0], [19.934038227188637, 17.7831, 1.5], false],
+  ['door-cam-PartShape2.brp', 54392.74980609028, 9203.2956786913, [-13.5, -13.5, 0], [13.5, 13.5, 95], false],
+  ['ISO4762_Hex_Socket_Head_Cap_Screw_M4x6-PartShape1.brp', 223.91416583312702, 244.22647621044806, [-3.5, -6, -3.5], [3.5, 4, 3.5], true],
+];
+const library = (name: string) => readFileSync(new URL(`fixtures/freecad-library/${name}`, import.meta.url));
+
+describe('importBrepBodies: shapes from the FreeCAD parts library', () => {
+  for (const [file, volume, area, min, max, healed] of LIBRARY) {
+    it(`reads ${file} as FreeCAD measures it${healed ? ', with the healer' : ''}`, () => k.scope(() => {
+      const read = k.importBrepBodies(library(file).toString('latin1'));
+      expect(read.bodies).toHaveLength(1);
+      expect(read.sheets).toBe(0);
+      const solid = read.bodies[0].solid;
+      expect(k.isValid(solid)).toBe(true);
+      expect(Math.abs(k.volume(solid) - volume) / volume).toBeLessThan(1e-5);
+      expect(Math.abs(k.area(solid) - area) / area).toBeLessThan(1e-5);
+      const box = k.bbox(solid);
+      close(box.min, min, 0.02); close(box.max, max, 0.02);
+      expect(read.notes.some(note => /^Read with the kernel's healer/.test(note))).toBe(healed);
+    }));
+  }
+
+  it('keeps eight shells as sheets where the healer would join them into one solid', () => k.scope(() => {
+    // FreeCAD: eight solids (a body of 342.171 mm³ and seven pins of 1.359 mm³). smlibwasm's reader gives eight shells;
+    // its healer gives one solid of 342.171 and nothing else, which would lose the pins.
+    const read = k.importBrepBodies(library('1x7-female-pin-header-PartShape24.brp').toString('latin1'));
+    expect(read.bodies).toEqual([]);
+    expect(read.sheets).toBe(8);
+  }));
+
+});

@@ -19,7 +19,7 @@ import {
   type BoundingBox, type ChamferOptions, type EdgeSelector, type ExactKernel, type ExactSolid, type ExactTopology, type FaceSelector, type KernelMemory, type LoftSection, type MassProperties, type StepExportBody, type StepExportOptions, type StepPlacement, type StepImport, type StepImportBody, type BrepImport, type TriangleMesh, type Vec3,
 } from './exact-kernel.ts';
 import { readStepStructure } from './step-structure.ts';
-import { BrepInstanceError, separateInstances } from './brep-instances.ts';
+import { BrepInstanceError, bakeLocations } from './brep-instances.ts';
 import { placedCopy, type CopySignature } from './rigid-fit.ts';
 import { call, createContext, outlineOf, partOf, polygonOf, sketchOf, solidOf, vec, type Ctx, type Part, type Smlib } from './smlib-context.ts';
 import { compatibleSections, originOrders, type LoftPairing, type P3 } from './compatible-sections.ts';
@@ -584,42 +584,74 @@ function isAsciiBrep(data: Uint8Array): boolean {
   return String.fromCharCode(...data.subarray(0, 512)).includes('CASCADE Topology');
 }
 
-function importBrepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: number): BrepImport {
-  if (typeof data !== 'string' && !(data instanceof Uint8Array)) invalid('.brep input must be text or bytes (a Uint8Array).');
-  if (!data.length) invalid('The .brep file is empty.');
-  // Shapes used at several places (FreeCAD's padded circles, revolved faces) are written once per
-  // place first: the reader places a shared shape by its first use only (src/brep-instances.ts).
-  // Binary files are read as they are.
-  let input: string | Uint8Array = data;
-  try {
-    if (typeof data === 'string') input = separateInstances(data);
-    else if (isAsciiBrep(data)) input = separateInstances(stepText(data));
-  } catch (error) {
-    if (error instanceof BrepInstanceError) throw new ExactKernelError('invalid-input', `The .brep file is malformed: ${error.message}.`, { cause: error });
-    throw error;
-  }
+/** One reading of a .brep file: its parts (each valid or not) and how many shells and faces. */
+interface BrepReading { parts: Part[]; valid: number; shells: number; notes: string[] }
+
+/** Read with smlibwasm's reader (strictly: a solid, shell or face it cannot build is an error). */
+function readBrep(sm: Smlib, input: string | Uint8Array, heal: boolean): BrepReading {
   const notes: string[] = [];
   let result: unknown;
   sm.setWarningHandler(message => { notes.push(String(message).replace(/^fromBrep: /, '')); });
   try {
-    // strict: a solid, shell or face the reader cannot build refuses the file instead of being left out.
-    result = sm.fromBrep(input, { strict: true, check: true });
-  } catch (error) {
-    const message = brepMessage(error);
-    if (error instanceof sm.KernelError) throw new ExactKernelError('kernel-failure', `SMLib fromBrep failed: ${message}`, { cause: error });
-    if (error instanceof sm.ModelingError) throw new ExactKernelError('unsupported', `The .brep file cannot be read exactly: ${message}`, { cause: error });
-    if (/holds no solid, shell or face/.test(message)) throw new ExactKernelError('unsupported', 'The .brep file holds no faces (only wires, edges or points).', { cause: error });
-    if (/has no "CASCADE Topology" banner/.test(message)) throw new ExactKernelError('invalid-input', 'This is not a .brep file: it has no "CASCADE Topology" banner.', { cause: error });
-    // Parse errors (cut short, malformed) and anything else the reader refuses.
-    throw new ExactKernelError('invalid-input', `The .brep file is malformed: ${message}`, { cause: error });
+    result = sm.fromBrep(input, { strict: true, check: true, heal });
   } finally {
     sm.setWarningHandler(ignoreWarning);
   }
   const found: unknown[] = Array.isArray(result) ? [...result] : [result];
-  const solids = found.filter((b): b is Part => b instanceof sm.Part);
-  const sheets = found.length - solids.length;
-  const dispose = (list: unknown[]) => list.forEach(b => (b as { dispose?: () => void })?.dispose?.());
-  dispose(found.filter(b => !(b instanceof sm.Part)));
+  const parts = found.filter((b): b is Part => b instanceof sm.Part);
+  found.filter(b => !(b instanceof sm.Part)).forEach(b => (b as { dispose?: () => void })?.dispose?.());
+  const valid = parts.filter(b => call('isValid', () => b.isValid()) && call('volume', () => b.volume) > 0).length;
+  return { parts, valid, shells: found.length - parts.length, notes };
+}
+
+/** The reader's refusal as an ExactKernelError. */
+function brepError(sm: Smlib, error: unknown): ExactKernelError {
+  const message = brepMessage(error);
+  if (error instanceof sm.KernelError) return new ExactKernelError('kernel-failure', `SMLib fromBrep failed: ${message}`, { cause: error });
+  if (error instanceof sm.ModelingError) return new ExactKernelError('unsupported', `The .brep file cannot be read exactly: ${message}`, { cause: error });
+  if (/holds no solid, shell or face/.test(message)) return new ExactKernelError('unsupported', 'The .brep file holds no faces (only wires, edges or points).', { cause: error });
+  if (/has no "CASCADE Topology" banner/.test(message)) return new ExactKernelError('invalid-input', 'This is not a .brep file: it has no "CASCADE Topology" banner.', { cause: error });
+  if (/the shape is broken/.test(message)) return new ExactKernelError('unsupported', `The .brep file cannot be read exactly: ${message}`, { cause: error });
+  // Parse errors (cut short, malformed) and anything else the reader refuses.
+  return new ExactKernelError('invalid-input', `The .brep file is malformed: ${message}`, { cause: error });
+}
+
+function importBrepBodies(sm: Smlib, data: string | Uint8Array, maxBodies: number): BrepImport {
+  if (typeof data !== 'string' && !(data instanceof Uint8Array)) invalid('.brep input must be text or bytes (a Uint8Array).');
+  if (!data.length) invalid('The .brep file is empty.');
+  // The file's locations are written into its geometry first (src/brep-instances.ts): the reader
+  // places a shape used at several places by its first use only. Binary files are read as they are.
+  let input: string | Uint8Array = data;
+  try {
+    if (typeof data === 'string') input = bakeLocations(data);
+    else if (isAsciiBrep(data)) input = bakeLocations(stepText(data));
+  } catch (error) {
+    if (error instanceof BrepInstanceError) throw new ExactKernelError('invalid-input', `The .brep file is malformed: ${error.message}.`, { cause: error });
+    throw error;
+  }
+  const dispose = (list: readonly Part[]) => list.forEach(b => b.dispose());
+  let reading: BrepReading | undefined, refusal: ExactKernelError | undefined;
+  try { reading = readBrep(sm, input, false); } catch (error) { refusal = brepError(sm, error); }
+  // The reader alone leaves some shapes of files written by FreeCAD as shells where they are
+  // solids, or as solids it does not find valid (faces of revolution with seams), or broken. The
+  // kernel's healer then reads them as FreeCAD measures them; its reading is taken only when it
+  // gives more valid solids than the first reading, none invalid, and loses no shape (it can join
+  // touching solids into one: a pin header's eight shells became one solid).
+  const lacking = refusal ? /cannot be read exactly: the shape is broken/.test(refusal.message) : reading!.shells > 0 || reading!.valid < reading!.parts.length;
+  if (lacking) {
+    let healed: BrepReading | undefined;
+    try { healed = readBrep(sm, input, true); } catch { /* the first reading stands */ }
+    const before = reading ? { parts: reading.parts.length, valid: reading.valid, shells: reading.shells } : { parts: 0, valid: 0, shells: 0 };
+    if (healed && healed.valid === healed.parts.length && healed.parts.length >= before.parts && healed.valid > before.valid && healed.parts.length + healed.shells >= before.parts + before.shells) {
+      if (reading) dispose(reading.parts);
+      const was = refusal ? `refused it (${refusal.message.replace(/^The \.brep file cannot be read exactly: /, '')})` : `gave ${before.valid} valid solids, ${before.parts - before.valid} invalid and ${before.shells} shells`;
+      healed.notes.unshift(`Read with the kernel's healer: the reader alone ${was}; healed, ${healed.valid} valid solids and ${healed.shells} shells.`);
+      reading = healed;
+      refusal = undefined;
+    } else if (healed) dispose(healed.parts);
+  }
+  if (refusal) throw refusal;
+  const { parts: solids, shells: sheets, notes } = reading!;
   try {
     if (solids.length > maxBodies) throw new ExactKernelError('unsupported', `The .brep file holds ${solids.length} solids; at most ${maxBodies} can be imported.`);
     solids.forEach((b, i) => {

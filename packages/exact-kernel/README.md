@@ -163,7 +163,7 @@ Nothing falls back to a mesh.
 | `tests/step-instances.test.ts` | Repeated parts: the OpenCASCADE panel's standoffs and screws as placed copies of their first occurrence; an exported assembly (three placements of one bolt, turned and moved) read back with the same products, occurrence names, placements and colour; a mirror image never taken for a copy; improper placements refused. |
 | `tests/step-structure.test.ts` | The product structure of `importStepBodies`: an OpenCASCADE assembly with repeated parts, each instance under its own occurrence name at the placement the reader used; one product per body in files without assemblies and in the kernel's own STEP; nested occurrences and STEP string escapes from text (`readStepStructure`), and text that is not STEP refused. |
 | `tests/step-import.test.ts` | `importStepBodies`: round trips of filleted, shelled, drilled, revolved and rotated solids (volume, area at 1e-9, box at 1e-6 mm, twice through the kernel's own STEP); several bodies kept apart in file order; bytes; an inch file in millimetres; OpenCASCADE 7.6 seed parts and an AP242 file with names and colours; refusal of non-STEP, malformed and truncated text, a file without a solid, an unknown surface entity in one of two bodies, a sheet, a solid with a missing face and `maxBodies`, with no kernel objects left behind. |
-| `tests/brep-import.test.ts` | `importBrepBodies` (0.1.16): six shapes saved by FreeCAD 0.21.2, 1.0.2 and 26.3 with shared sub-shapes (volume and area within 1e-9 of FreeCAD's, as text and bytes); a plate with two holes written by OpenCASCADE 7 (V3, located faces; volume and area within 1e-8 of OpenCASCADE's own measures, box, 8 faces); hand-written "CASCADE Topology V1" files: a box as text and bytes, a compound of two placements in file order, a closed shell (read as a solid) and an open one (counted in `sheets`); refusal of empty, non-.brep, cut-short and face-less files and of `maxBodies`, with no kernel objects left behind. |
+| `tests/brep-import.test.ts` | `importBrepBodies` (0.1.16, 0.1.17): five shapes from the FreeCAD parts library (CC-BY-3.0, `tests/fixtures/freecad-library/`, attributed there: composed locations, shared edges, a shell healed into its solid, a pin header kept as sheets); six shapes saved by FreeCAD 0.21.2, 1.0.2 and 26.3 with shared sub-shapes (volume and area within 1e-9 of FreeCAD's, as text and bytes); a plate with two holes written by OpenCASCADE 7 (V3, located faces; volume and area within 1e-8 of OpenCASCADE's own measures, box, 8 faces); hand-written "CASCADE Topology V1" files: a box as text and bytes, a compound of two placements in file order, a closed shell (read as a solid) and an open one (counted in `sheets`); refusal of empty, non-.brep, cut-short and face-less files and of `maxBodies`, with no kernel objects left behind. |
 | `tests/licence.test.ts` | `npm pack`s the package, unpacks the tarball and fails on any file without a known MIT or Apache-2.0 licence, on copyleft or font licence texts, on any of the upstream font's data, on runtime dependencies, and on any reference to OpenCASCADE or its JavaScript bindings outside smlibwasm's `.brep` file-format strings. |
 
 Results with `@classcad/smlibwasm` 0.6.2 (Apple M1, Node 26.4): 27/27 parts, worst relative
@@ -171,6 +171,25 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.17**: `importBrepBodies` reads more of the files FreeCAD and its users write, and never fewer than smlibwasm's
+  reader alone. Of the shapes in 25 documents of the FreeCAD parts library and FreeCAD's PartDesign and assembly
+  examples that FreeCAD itself reads as solids (252 files), 241 now give FreeCAD's volumes within 1e-5 (0.1.16 refused
+  76 of the files the reader alone read correctly). Three changes:
+  - A location made of others (`2 a p b q 0`) places by its last factor first; 0.1.16 had the order the wrong way
+    round, which broke every file with such locations in shapes used at several places.
+  - Instead of separating shared shapes, every location is now written into the geometry (`bakeLocations`,
+    `src/brep-instances.ts`): each shape once per place in the world, each use without a location, each point moved
+    and each location named by a curve or surface replaced by the composed one (an existing location number where the
+    matrix is the same, identity 0). Places that differ only by rounding (long chains of locations and their inverses)
+    are one place. Meshes stored with shapes that move are dropped.
+  - Where the reader gives shells for solids, solids it does not find valid (faces of revolution with seams, as in
+    FreeCAD's PartDesign example), or a broken shape, the file is read again with the kernel's healer, whose reading is
+    taken only if it has more valid solids, none invalid, and loses no shape; a note says so. 52 of the 241 shapes
+    read this way, all within 1e-5 of FreeCAD.
+  Not read: two shapes (a surface of revolution in a pulley, three files; a window frame) on which smlibwasm's reader
+  itself fails ("fromBrep failed", "unordered_map::at"). A pin header's eight solids stay eight shells (the healer
+  would join them). A capacitor reads 1 % smaller than FreeCAD says; its ring is a disc of radius 6.624 mm and
+  0.2 mm thick, 27.570 mm³, as read here (FreeCAD: 27.860, and it calls two of the bodies invalid).
 - **0.1.16**: `importBrepBodies(data, { maxBodies })` reads an OpenCASCADE .brep file (ASCII text, "CASCADE Topology"
   V1 to V3, or the bytes of an ASCII or binary file, as OpenCASCADE-based tools such as FreeCAD write their shapes) with
   smlibwasm's own .brep reader, strictly: each solid of the file's shape becomes its own closed solid, in file order,
