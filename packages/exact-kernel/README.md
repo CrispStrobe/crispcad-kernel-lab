@@ -171,6 +171,10 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.18**: `removeFillets(solid, faces?, { partial? })` and `removeFaces(solid, faces, { partial? })` exposed on
+  `ExactKernel`, delegating to SMLib's defeaturing so callers (e.g. STEP feature recognition) can remove curved-edge
+  fillets, 3-corner blend patches and selected pockets/bosses back to sharp edges. Tested in `tests/defeature.test.ts`
+  (220/220 tests pass).
 - **0.1.17**: `importBrepBodies` reads more of the files FreeCAD and its users write, and never fewer than smlibwasm's
   reader alone. Of the shapes in 25 documents of the FreeCAD parts library and FreeCAD's PartDesign and assembly
   examples that FreeCAD itself reads as solids (252 files), 241 now give FreeCAD's volumes within 1e-5 (0.1.16 refused

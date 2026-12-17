@@ -407,7 +407,7 @@ function booleansAndTransforms({ sm, solid }: Ctx): Pick<ExactKernel, 'union' | 
   };
 }
 
-function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'draft' | 'topology' | 'nameFaces'> {
+function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'draft' | 'topology' | 'nameFaces' | 'removeFillets' | 'removeFaces'> {
   const { sm, solid, face, faces } = ctx;
   const edgesOf = (part: Part, selector: EdgeSelector) => {
     if (selector === 'all') return part.edges();
@@ -457,6 +457,25 @@ function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 
       return call('shell', () => {
         const part = partOf(s), open = faces(part, openFaces);
         return solid('shell', sm.shell(part, thickness, open.length ? open : null, { outward: direction === 'outward', corners: corners ?? null }));
+      });
+    },
+    removeFillets: (s, selected, options = {}) => {
+      const { partial = false } = options;
+      if (typeof partial !== 'boolean') invalid('removeFillets partial option must be a boolean.');
+      return call('removeFillets', () => {
+        const part = partOf(s);
+        const chosen = selected === undefined ? null : faces(part, selected);
+        if (chosen && !chosen.length) invalid('Select at least one fillet face.');
+        return solid('removeFillets', sm.removeFillets(part, chosen, { partial }));
+      });
+    },
+    removeFaces: (s, selected, options = {}) => {
+      const { partial = false } = options;
+      if (typeof partial !== 'boolean') invalid('removeFaces partial option must be a boolean.');
+      return call('removeFaces', () => {
+        const part = partOf(s), chosen = faces(part, selected);
+        if (!chosen.length) invalid('Select at least one face.');
+        return solid('removeFaces', sm.removeFaces(part, chosen, { partial }));
       });
     },
   };

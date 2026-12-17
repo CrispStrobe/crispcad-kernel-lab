@@ -153,6 +153,10 @@ export interface ShellOptions {
    * (extended until they meet). Default: round where the kernel builds it, else sharp. */
   corners?: 'round' | 'sharp';
 }
+export interface DefeatureOptions {
+  /** Keep faces that cannot be removed and remove the rest (default false). */
+  readonly partial?: boolean;
+}
 /** The plane drafted faces turn about: they keep their size in it. `normal` is the pull direction. */
 export interface NeutralPlane { origin: Vec3; normal: Vec3 }
 export interface StepImportOptions {
@@ -332,6 +336,12 @@ export interface ExactKernel {
    * axis runs along the pull; a face tangent to a drafted one must be drafted with it (since
    * 0.1.14). */
   draft(solid: ExactSolid, faces: FacesSelector, angle: number, neutral: NeutralPlane): ExactSolid;
+  /** Remove fillet faces and extend the adjacent faces back to sharp edges and corners (since 0.1.18).
+   * Without `faces`, SMLib finds and removes every fillet face on the solid. */
+  removeFillets(solid: ExactSolid, faces?: FacesSelector, options?: DefeatureOptions): ExactSolid;
+  /** Remove the selected faces (e.g. a pocket, boss or blend) and extend the remaining faces to close
+   * the solid (since 0.1.18). */
+  removeFaces(solid: ExactSolid, faces: FacesSelector, options?: DefeatureOptions): ExactSolid;
 
   /** Surfaces as bodies of their own kind (since 0.1.14). */
   readonly sheet: ExactSheetOps;
