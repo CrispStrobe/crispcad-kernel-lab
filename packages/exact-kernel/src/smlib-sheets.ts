@@ -5,6 +5,7 @@
 import type { CurveSource, ExactSheet, ExactSheetOps, ExactSolid, FaceCurvature, FitReport, NurbsSurfaceData, StitchResult, TriangleMesh, Vec3 } from './exact-kernel.ts';
 import { exactBoundingBox } from './bbox.ts';
 import { checkKnots, curveEdges, curveOf } from './smlib-curves.ts';
+import { mitreThicken } from './mitre-thicken.ts';
 import { bodyOf, call, facesAt, partOf, sheetOf, shellOf, solidOf, vec, type Ctx, type Part } from './smlib-context.ts';
 import { topologyOf } from './topology.ts';
 import { finite, invalid, point, positive, unitVector, vertexNormals } from './validate.ts';
@@ -99,7 +100,22 @@ function bodies({ sm, sheet, solid }: Ctx): Pick<ExactSheetOps, 'stitch' | 'fill
     thicken: (s, thickness, options = {}) => {
       finite('Sheet thickness', thickness);
       if (thickness === 0) invalid('The sheet thickness must not be 0.');
-      return call('thicken', () => solid('thicken', sm.thicken(shellOf(s), thickness, { both: options.both ?? false })));
+      const both = options.both ?? false;
+      return call('thicken', () => {
+        const sh = shellOf(s);
+        try {
+          return solid('thicken', sm.thicken(sh, thickness, { both }));
+        } catch (nativeError) {
+          // Multi-face creased sheets can fail SMLib's native extended offset across sharp edges;
+          // fall back to exact per-face thickening with mitred crease wedges and corner pyramids.
+          if ([...sh.faces()].length < 2) throw nativeError;
+          try {
+            return solid('thicken', mitreThicken(sm, sh, thickness, both));
+          } catch {
+            throw nativeError;
+          }
+        }
+      });
     },
     split: (s, tool) => call('split', () => {
       const [above, below] = sm.split(partOf(s), shellOf(tool), 'both');

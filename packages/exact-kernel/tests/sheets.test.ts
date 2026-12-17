@@ -134,6 +134,36 @@ describe('sheets', () => {
     expect(text).toContain('OPEN_SHELL'); expect(text).not.toContain('MANIFOLD_SOLID_BREP');
     expect(code(() => k.importStepBodies(text))).toBe('unsupported'); // a sheet is never read as a solid
   }));
+  it('thickens multi-face creased domed sheets with exact mitred offsets (+t, -t, and both)', () => k.scope(() => {
+    // 9-piece creased 10 mm domed sheet (4x4 grid with all interior lines creased; middle 4 points raised 10 mm).
+    const xs = [-30, -10, 10, 30], ys = [-20, -20 / 3, 20 / 3, 20];
+    const grid = ys.map((y, r) => xs.map((x, c) => [x, y, (r === 1 || r === 2) && (c === 1 || c === 2) ? 10 : 0] as [number, number, number]));
+    const pieces = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        pieces.push(k.sheet.nurbs({
+          degrees: [1, 1],
+          knots: [[0, 0, 1, 1], [0, 0, 1, 1]],
+          points: [[grid[r]![c]!, grid[r + 1]![c]!], [grid[r]![c + 1]!, grid[r + 1]![c + 1]!]],
+        }));
+      }
+    }
+    const sewn = k.sheet.stitch(pieces, { tolerance: 1e-3 });
+    expect(sewn.kind).toBe('sheet');
+    if (sewn.kind !== 'sheet') return;
+    const border = k.sheet.topology(sewn.sheet).edges.reduce((sum, e) => sum + (e.faces.length === 1 ? e.length : 0), 0);
+    for (const [thickness, both] of [[2, false], [-2, false], [2, true]] as const) {
+      const solid = k.sheet.thicken(sewn.sheet, thickness, { both });
+      expect(k.isValid(solid)).toBe(true);
+      expect(k.solidCount(solid)).toBe(1);
+      const mean = (k.area(solid) - border * Math.abs(thickness)) / 2;
+      const expected = mean * Math.abs(thickness);
+      expect(rel(k.volume(solid), expected)).toBeLessThan(0.005);
+      // STEP round-trip preserves exact volume.
+      const back = k.importStepBodies(k.exportStep(solid)).bodies[0]!;
+      expect(rel(k.volume(back.solid), k.volume(solid))).toBeLessThan(1e-5);
+    }
+  }));
   it('refuses malformed grids and NURBS data', () => k.scope(() => {
     expect(code(() => k.sheet.grid(rows(() => 0, 3)))).toBe('invalid-input');
     expect(code(() => k.sheet.grid([...rows(() => 0), [[0, 0, 0]]]))).toBe('invalid-input');

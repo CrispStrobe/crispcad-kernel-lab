@@ -171,6 +171,12 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.19**: `sheet.thicken(sheet, thickness, { both? })` now falls back to exact mitred thickening
+  (`src/mitre-thicken.ts`) when SMLib's native extended offset fails across sharp creases on a multi-face open
+  sheet: each face keeps its exact offset surface, convex creases are bridged with exact ruled mitre strips and
+  corner pyramids, and `both: true` stitches the positive and negative halves without coincident curved-face
+  Booleans. Tested in `tests/sheets.test.ts` on 9-piece 10 mm creased domed sheets (`+t`, `-t`, `both: true`,
+  volume within 0.01% of area × thickness and STEP round-trip; 221/221 tests pass).
 - **0.1.18**: `removeFillets(solid, faces?, { partial? })` and `removeFaces(solid, faces, { partial? })` exposed on
   `ExactKernel`, delegating to SMLib's defeaturing so callers (e.g. STEP feature recognition) can remove curved-edge
   fillets, 3-corner blend patches and selected pockets/bosses back to sharp edges. Tested in `tests/defeature.test.ts`
