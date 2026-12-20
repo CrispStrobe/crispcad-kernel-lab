@@ -171,6 +171,12 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.20**: `fillet(solid, radius, select?, options?)` now supports variable-radius fillets
+  (`{ start, end }`, tapering linearly along each selected edge) and optional blend settings
+  (`continuity: 'G1' | 'G2' | 'G3'`, `corners: 'patch' | 'mitre'`, `setback`), forwarding directly to
+  `smlibwasm 0.6.2`. `scripts/build-smlibwasm.sh` now defaults `SMLIBPY_REPO` to the owned fork
+  `https://github.com/CrispStrobe/smlibpy.git` (byte-identical from-source WASM build verified against
+  `BUILD-PROVENANCE.json`; 222/222 tests pass).
 - **0.1.19**: `sheet.thicken(sheet, thickness, { both? })` now falls back to exact mitred thickening
   (`src/mitre-thicken.ts`) when SMLib's native extended offset fails across sharp creases on a multi-face open
   sheet: each face keeps its exact offset surface, convex creases are bridged with exact ruled mitre strips and

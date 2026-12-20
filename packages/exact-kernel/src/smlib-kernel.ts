@@ -418,9 +418,17 @@ function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 
     return face(part, selector as FaceSelector).edges();
   };
   return {
-    fillet: (s, radius, edges = 'all') => {
-      positive('Fillet radius', radius);
-      return call('fillet', () => solid('fillet', sm.fillet(edgesOf(partOf(s), edges), radius)));
+    fillet: (s, radius, edges = 'all', options) => {
+      if (typeof radius === 'number') {
+        positive('Fillet radius', radius);
+      } else if (radius && typeof radius === 'object' && 'start' in radius && 'end' in radius) {
+        positive('Fillet start radius', radius.start);
+        positive('Fillet end radius', radius.end);
+      } else {
+        invalid('Fillet radius must be a positive number or { start, end }.');
+      }
+      if (options?.setback !== undefined) positive('Fillet setback', options.setback);
+      return call('fillet', () => solid('fillet', options ? sm.fillet(edgesOf(partOf(s), edges), radius, options) : sm.fillet(edgesOf(partOf(s), edges), radius)));
     },
     chamfer: (s, distance, edges = 'all', options) => {
       positive('Chamfer distance', distance);

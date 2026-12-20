@@ -201,6 +201,17 @@ describe('malformed input is rejected cleanly and the kernel stays usable', () =
     const m = measured(k.scope(() => k.subtract(k.box([10, 10, 10]), k.cylinder(2, 12))));
     expect(rel(m.volume, 1000 - Math.PI * 4 * 10)).toBeLessThanOrEqual(1e-12);
   });
+  it('supports variable-radius { start, end } fillets on selected edges', () => {
+    const b = k.box([40, 20, 20]);
+    const variable = k.fillet(b, { start: 1, end: 5 }, { edgeIndices: [0] });
+    const constSmall = k.fillet(b, 1, { edgeIndices: [0] });
+    const constLarge = k.fillet(b, 5, { edgeIndices: [0] });
+    expect(k.isValid(variable)).toBe(true);
+    // Variable radius from 1 to 5 removes strictly more material than r=1 and strictly less than r=5.
+    expect(k.volume(variable)).toBeLessThan(k.volume(constSmall));
+    expect(k.volume(variable)).toBeGreaterThan(k.volume(constLarge));
+    [b, variable, constSmall, constLarge].forEach(s => s.dispose());
+  });
   it('rejects other load options once SMLib is loaded', async () => {
     await expect(createSmlibKernel({ wasmBinary: new Uint8Array(8) })).rejects.toMatchObject({ code: 'invalid-input' });
   });

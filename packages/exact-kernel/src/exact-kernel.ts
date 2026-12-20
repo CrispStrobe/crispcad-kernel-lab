@@ -324,7 +324,8 @@ export interface ExactKernel {
    * fillet's round, have none) and is written to STEP on the face (since 0.1.9). */
   nameFaces(solid: ExactSolid, names: readonly (string | null)[]): ExactSolid;
 
-  fillet(solid: ExactSolid, radius: number, edges?: EdgeSelector): ExactSolid;
+  /** Round edges with a constant radius, or a linearly varying `{ start, end }` radius (since 0.1.20). */
+  fillet(solid: ExactSolid, radius: number | { readonly start: number; readonly end: number }, edges?: EdgeSelector, options?: { readonly continuity?: 'G1' | 'G2' | 'G3'; readonly corners?: 'patch' | 'mitre'; readonly setback?: number }): ExactSolid;
   /** Bevel edges `distance` back on both faces; asymmetric with `options` (since 0.1.14). */
   chamfer(solid: ExactSolid, distance: number, edges?: EdgeSelector, options?: ChamferOptions): ExactSolid;
   /** Hollow to wall `thickness`, removing the selected faces; without any, or with an empty list, the
