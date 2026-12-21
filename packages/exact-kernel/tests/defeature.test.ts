@@ -55,3 +55,43 @@ describe('removeFillets and removeFaces (0.1.18)', () => {
     });
   });
 });
+
+describe('offsetFaces / push-pull (0.1.22)', () => {
+  it('pushes and pulls a planar face along its normal', () => {
+    k.scope(() => {
+      const box = k.box([40, 30, 20]);
+      const pushed = k.offsetFaces(box, { faceNormal: [0, 0, 1] }, 5);
+      expect(k.isValid(pushed)).toBe(true);
+      expect(Math.abs(k.volume(pushed) - 40 * 30 * 25)).toBeLessThan(1e-4);
+
+      const pulled = k.offsetFaces(box, { faceNormal: [0, 0, 1] }, -4);
+      expect(k.isValid(pulled)).toBe(true);
+      expect(Math.abs(k.volume(pulled) - 40 * 30 * 16)).toBeLessThan(1e-4);
+    });
+  });
+
+  it('offsets a cylindrical hole face to resize a hole directly', () => {
+    k.scope(() => {
+      const box = k.box([40, 30, 10]);
+      const hole = k.cylinder(4, 20);
+      const cut = k.subtract(box, hole);
+      const tp = k.topology(cut);
+      const cylFace = tp.faces.find(f => f.surface === 'cylinder');
+      expect(cylFace).toBeDefined();
+      // For a cylindrical hole, the face normal points into the hole (inward), so negative offset enlarges the hole from r=4 to r=6.
+      const resized = k.offsetFaces(cut, { faceIndices: [cylFace!.index] }, -2);
+      expect(k.isValid(resized)).toBe(true);
+      const expectedVol = 40 * 30 * 10 - Math.PI * 6 * 6 * 10;
+      expect(Math.abs(k.volume(resized) - expectedVol)).toBeLessThan(1e-2);
+    });
+  });
+
+  it('refuses zero offset distance and empty face selections', () => {
+    k.scope(() => {
+      const box = k.box([10, 10, 10]);
+      expect(() => k.offsetFaces(box, { faceNormal: [0, 0, 1] }, 0)).toThrow(ExactKernelError);
+      expect(() => k.offsetFaces(box, { faceNormal: [0, 0, 1] }, Number.NaN)).toThrow(ExactKernelError);
+      expect(() => k.offsetFaces(box, { faceIndices: [] }, 2)).toThrow(ExactKernelError);
+    });
+  });
+});

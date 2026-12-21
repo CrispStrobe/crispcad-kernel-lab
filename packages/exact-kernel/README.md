@@ -171,6 +171,10 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.22**: `offsetFaces(solid, faces, distance)` exposed on `ExactKernel`, forwarding to SMLib's
+  `sm.offsetFaces(part, faces, distance)` so callers can push or pull planar and cylindrical faces
+  along their outward normals while rebuilding adjacent faces to stay watertight (tested in
+  `tests/defeature.test.ts`).
 - **0.1.21**: Fixed the C++ `.brep` reader (`CrispStrobe/smlibpy@f50fda97`: isolated per-solid OCCT vertex/edge
   deduplication maps in `OcctStagingDriver::DriveSolid` and guarded vertex/edge lookups in `make_brep_dump`) so
   OpenCASCADE `.brep` compounds/compsolids whose solids share faces or edges no longer tangle across components or

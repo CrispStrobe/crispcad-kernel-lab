@@ -343,6 +343,9 @@ export interface ExactKernel {
   /** Remove the selected faces (e.g. a pocket, boss or blend) and extend the remaining faces to close
    * the solid (since 0.1.18). */
   removeFaces(solid: ExactSolid, faces: FacesSelector, options?: DefeatureOptions): ExactSolid;
+  /** Push or pull the selected faces along their outward normals by `distance` mm (positive outward,
+   * negative inward), rebuilding adjacent faces to stay closed (since 0.1.22). */
+  offsetFaces(solid: ExactSolid, faces: FacesSelector, distance: number): ExactSolid;
 
   /** Surfaces as bodies of their own kind (since 0.1.14). */
   readonly sheet: ExactSheetOps;

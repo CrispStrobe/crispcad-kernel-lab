@@ -407,7 +407,7 @@ function booleansAndTransforms({ sm, solid }: Ctx): Pick<ExactKernel, 'union' | 
   };
 }
 
-function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'draft' | 'topology' | 'nameFaces' | 'removeFillets' | 'removeFaces'> {
+function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 'draft' | 'topology' | 'nameFaces' | 'removeFillets' | 'removeFaces' | 'offsetFaces'> {
   const { sm, solid, face, faces } = ctx;
   const edgesOf = (part: Part, selector: EdgeSelector) => {
     if (selector === 'all') return part.edges();
@@ -484,6 +484,15 @@ function features(ctx: Ctx): Pick<ExactKernel, 'fillet' | 'chamfer' | 'shell' | 
         const part = partOf(s), chosen = faces(part, selected);
         if (!chosen.length) invalid('Select at least one face.');
         return solid('removeFaces', sm.removeFaces(part, chosen, { partial }));
+      });
+    },
+    offsetFaces: (s, selected, distance) => {
+      finite('Face offset distance', distance);
+      if (distance === 0) invalid('Face offset distance must be non-zero.');
+      return call('offsetFaces', () => {
+        const part = partOf(s), chosen = faces(part, selected);
+        if (!chosen.length) invalid('Select at least one face.');
+        return solid('offsetFaces', sm.offsetFaces(part, chosen, distance));
       });
     },
   };
