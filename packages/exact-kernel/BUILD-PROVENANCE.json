@@ -4,9 +4,9 @@
   "version": "0.6.2",
   "sources": {
     "smlibpy": {
-      "repository": "https://github.com/awv-informatik/smlibpy",
-      "tag": "v0.6.2",
-      "commit": "a6320aa21df7c7fa4980e10ed5a94f5bcd94ce65",
+      "repository": "https://github.com/CrispStrobe/smlibpy",
+      "tag": "crispcad-main",
+      "commit": "f50fda977e0749afe0b4468cdae0e9f42b813cb8",
       "licence": "MIT",
       "provides": "embind bindings (js/cpp), C++ (src/cpp), the TypeScript API (js/src), build files, patched SMLib files (third_party/patches)"
     },
@@ -178,7 +178,7 @@
     "dist/worker.js": "e79a5f687cb7003aa8fbf90021f819ae3547a476561966618bb62b6dace3204a",
     "package.json": "22efab6be7f73f721b3577d6255a70bbb2891db3cbe2ff79aaca97dd05db3d52",
     "wasm/smlibwasm.mjs": "e8887c9732d0a411425e5047b86dd68de27ea4c40f2cd44ae69803e1aef20d8f",
-    "wasm/smlibwasm.wasm": "a90e1127694c0b2049c3e508c609dc42ffe7814d9c30fed7b26ad56e8a9d2668"
+    "wasm/smlibwasm.wasm": "31dd34440415e7987101e25a75711554ff1187bd81e0eb1deb460afd42916474"
   },
   "npmEquivalence": "none since 0.1.15: the module is built on USD BRep 1.0.2, which no published smlibwasm uses. @classcad/smlibwasm 0.6.2 (sha512-JDHQDdX13u1DiXJvNMfAWG7iyUVPpCVIL8Sfuw+p0CZq1E5sqN9VBFeuj+mEGbSFbZ+6/8ftRn6wnwlMWBu3SQ==) was the base of 0.1.5 to 0.1.14."
 }

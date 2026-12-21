@@ -25,7 +25,7 @@
 set -eu
 
 SMLIBPY_REPO=https://github.com/CrispStrobe/smlibpy.git
-SMLIBPY_COMMIT=a6320aa21df7c7fa4980e10ed5a94f5bcd94ce65   # CrispStrobe/smlibpy crispcad-main (rebased on v0.6.2)
+SMLIBPY_COMMIT=f50fda977e0749afe0b4468cdae0e9f42b813cb8   # CrispStrobe/smlibpy crispcad-main (v0.6.2 + P26b .brep fix)
 USD_BREP_REPO=https://github.com/NVIDIA-Omniverse/usd-brep.git
 USD_BREP_COMMIT=9701dd0cf4b8f4fe379290b3032e9407deb220df  # usd-brep v1.0.2 (smlibpy v0.6.2 pins 1.0.0, c9c5979)
 USD_BREP_PINNED_BY_SMLIBPY=c9c5979f04cea8c38213004d4f04df0dcfb40d05

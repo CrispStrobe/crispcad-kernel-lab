@@ -171,6 +171,10 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.21**: Fixed the C++ `.brep` reader (`CrispStrobe/smlibpy@f50fda97`: isolated per-solid OCCT vertex/edge
+  deduplication maps in `OcctStagingDriver::DriveSolid` and guarded vertex/edge lookups in `make_brep_dump`) so
+  OpenCASCADE `.brep` compounds/compsolids whose solids share faces or edges no longer tangle across components or
+  throw `unordered_map::at: key not found` (P26b; 223/223 tests pass).
 - **0.1.20**: `fillet(solid, radius, select?, options?)` now supports variable-radius fillets
   (`{ start, end }`, tapering linearly along each selected edge) and optional blend settings
   (`continuity: 'G1' | 'G2' | 'G3'`, `corners: 'patch' | 'mitre'`, `setback`), forwarding directly to

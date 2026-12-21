@@ -234,4 +234,14 @@ describe('importBrepBodies: shapes from the FreeCAD parts library', () => {
     expect(read.sheets).toBe(8);
   }));
 
+  it('reads a compound of solids sharing a face without cross-component radial errors or unordered_map::at', () => k.scope(() => {
+    const data = readFileSync(new URL('fixtures/shared-face-cells.brep', import.meta.url), 'latin1');
+    const read = k.importBrepBodies(data);
+    expect(read.bodies).toHaveLength(2);
+    for (const { solid } of read.bodies) {
+      expect(k.isValid(solid)).toBe(true);
+      expect(k.volume(solid)).toBeCloseTo(1000, 6);
+    }
+  }));
+
 });
