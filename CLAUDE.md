@@ -15,7 +15,10 @@ release tarball (`exact-kernel-v<version>`, pinned by URL and integrity). When t
 or a CrispCAD handoff asks for a kernel release, build it with
 `sh packages/exact-kernel/scripts/release.sh` (smlibwasm from source, checked against
 `BUILD-PROVENANCE.json` and npm) and publish that tarball as a GitHub release with its
-SHA-256 and npm integrity in the notes. Nothing else is released.
+SHA-256 and npm integrity in the notes. While smlibwasm is unchanged, `scripts/fetch-smlibwasm.sh`,
+`npm test` and `npm pack` in the package do instead (every file is still checked against its pin). The only
+active workflow, `.github/workflows/exact-kernel.yml`, does the same on a pushed tag `exact-kernel-v*` or by
+hand; it has no push or pull request trigger, and must not get one. Nothing else is released.
 
 ## Licence policy
 

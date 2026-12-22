@@ -38,13 +38,14 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "prepack": "node scripts/build.mjs",
+    "fetch:smlibwasm": "sh scripts/fetch-smlibwasm.sh",
     "build:smlibwasm": "sh scripts/build-smlibwasm.sh",
     "release": "sh scripts/release.sh"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "esbuild": "^0.27.2",
-    "typescript": "~5.9.3",
-    "vitest": "^4.0.18"
+    "@types/node": "24.19.5",
+    "esbuild": "0.27.7",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
   }
 }

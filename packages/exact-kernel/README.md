@@ -72,7 +72,7 @@ about world Z.
 | --- | --- |
 | Primitives | `box`, `cylinder`, `cone` (frustum, one radius may be 0), `sphere`, `torus`, `polyhedron` (a face that is not planar within 1e-9 is split into triangles) |
 | Profiles (`k.profile`) | `polygon` (even-odd, holes; a contour that crosses itself is refused), `circle`, `rectangle`, `roundedRectangle`, `path` (lines, three-point / radius / sagitta arcs, splines; refused if it crosses itself), `text` (always `unsupported`: no font), 2D `union`/`subtract`/`intersect`/`hull`/`offset`, `translate`/`rotate`/`scale`, `bounds`, `area` |
-| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled, XY sections; `pairing`, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor) |
+| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled; `pairing`, and since 0.1.23 guide `rails`, end tangents and sections on any plane, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor; since 0.1.23 a helix, and a check of the result, below) |
 | Booleans, transforms | `union`, `subtract`, `intersect`, `splitByPlane`, `translate`, `rotate` (axis, pivot), `mirror` (normal, origin), `scale` (per axis, signed) |
 | Topology (0.1.9) | `topology(solid)`: faces (name, surface kind, area, a point and its outward normal, radius and axis of round faces) and edges (curve kind, the faces each bounds, length, sample points from start to end, circle radius/centre/axis); `nameFaces(solid, names)`: names faces, and SMLib keeps a name on the face and its pieces through Booleans, transforms, fillets, chamfers and shells (new faces such as a fillet's round have none). A host that keeps references to edges stores face names and resolves them to `edgeIndices` on the solid it fillets. |
 | Features | `fillet`, `chamfer` (all edges, one planar face's edges, or chosen edges by index: `{ edgeIndices }`, since 0.1.8), `shell` (one or more open faces, or none: a closed cavity); since 0.1.14 asymmetric `chamfer` (`distance2` or `angle` from a reference face), outward `shell`, and `draft` (faces tilted about a neutral plane); faces by outward normal, `outermost` to pick among parallel faces, or `{ faceIndices }` (0.1.14) |
@@ -106,6 +106,48 @@ loaded M1).
 Smooth lofts through outline wires and through faces are different surfaces in SMLib (the same
 vertices, another section parametrisation): CrispCAD's 8-gon vase is 72,931.33 mm³ through
 polygon faces and 72,922.22 mm³ through path outlines, in 0.1.4 and now.
+
+**`loft` along rails and with end tangents** (since 0.1.23; millimetres, all points in world space):
+
+```ts
+const p = k.profile.circle(10);
+const bow = (x: number, out: number) => ({ start: [x, 0, 0], segments: [{ kind: 'arc', via: [x + out, 0, 15], to: [x, 0, 30] }] } as const);
+k.loft([{ profile: p, at: [0, 0, 0] }, { profile: p, at: [0, 0, 30] }], { rails: [bow(10, 5), bow(-10, -5)] });
+k.loft([{ profile: p, at: [0, 0, 0] }, { profile: k.profile.circle(5), at: [20, 0, 20], normal: [1, 0, 0] }],
+  { startTangent: 'normal', endTangent: { direction: 'normal', magnitude: 1.2 } });
+```
+
+- A section lies on the plane through `at` with `normal` (default +Z); `xAxis` turns the profile's X in it
+  (default the world X seen in the plane), and its Y is normal x X. `at` is where the profile's [0, 0] goes.
+- `rails`: curves (`{ start, segments }` or edges of a body), each through the outline of **every** section,
+  in the order of the sections, within 0.001 mm. They may run on past the ends and either way round.
+  The loft without rails is taken first, and each of its cross-sections is moved by the affine map that
+  brings its rail points onto the rails: circles become ellipses and straight edges stay straight. One
+  rail alone leaves the opposite side where it was; two opposite rails stretch the section between them; a
+  rail that winds round the loft needs others beside it. From four rails on (or three in a line) what
+  no affine map can follow is spread along the outline between the rails. A corner in a rail is a crease of the skin.
+- `startTangent`, `endTangent`: `'normal'`, a direction of travel (from the first section to the last, at
+  both ends), or `{ direction, magnitude }`. Magnitude 1 is the speed of the straight loft; 2 holds on to
+  the direction about twice as long. Towards a section on a tilted plane the outside of the bend runs
+  ahead of its inside, so a pipe bend stays round.
+- Outlines are paired from the rails, else from their first vertices as drawn (`pairing: 'closest'`: the
+  nearest); a circle starts where its neighbour does. Different numbers of edges are cut at equal
+  fractions of the length. The skin is one NURBS face per pair of edges between rails.
+- Refused: a rail that misses a section (`invalid-input`, with the distance), rails that meet or change order,
+  tangents that point back or run along the section (`invalid-input`); rails together with tangents, a section of
+  several regions, holes with more than three rails (`unsupported`); a result that is not one valid closed
+  solid, whose volume is not that of its own surfaces (1e-5), or whose skin runs through itself (`kernel-failure`).
+
+**`sweep` along splines and helices.** `{ kind: 'spline', through, startTangent?, endTangent? }` pieces run through
+their points and mix with lines, arcs and NURBS curves; `{ helix: { radius, pitch, turns, endRadius?, leftHanded?,
+origin?, axis? } }` (0.1.23) is a rail of its own. The profile's plane is turned from +Z to the rail's start by the
+smallest rotation and then only as the rail turns (no twist of its own); `anchor: 'origin'` puts the profile's
+[0, 0] on the rail. Along a helix about +Z the profile's X points away from the axis and its Y down. Since
+0.1.23 these sweeps are checked (`check: false` leaves it out, `check: true` asks for it on lines and arcs too): a
+bend tighter than the profile reaches, a volume off the one the profile sweeps out by more than 1e-4 and a
+skin that runs through itself are `kernel-failure`, a corner that cannot be mitred is `unsupported`. The check
+reads crossings off a mesh: one shallower than about 0.2 % of the solid's size can pass. It takes about as long as the
+sweep or loft, up to twice as long on long helices.
 
 **`bbox`** is not SMLib's `bbox()`, which misses interior extremes of some rotated spheres
 (`sphere(62)` turned 11° about X: min z −60.861 instead of −62). It is built from points on the
@@ -159,6 +201,8 @@ Nothing falls back to a mesh.
 | `tests/limits.test.ts` | `maxMemoryBytes` (80 MiB) ends a 261,124-triangle tessellation with an out-of-memory error without growing past it, and the kernel builds afterwards; `guardSeconds`; one ceiling per process; the shipped module is the pinned build. |
 | `tests/limits-minified.test.ts` | The same ceiling on every `dist/*.js` minified by esbuild (the loader's function names gone), as an app's production build bundles it. |
 | `tests/loft-pairing.test.ts` | `'authored'` keeps vertex i → i (the beacon lamp's ruled volume, the 0.1.4 smooth surfaces); `'closest'` re-starts straight and curved sections (an arch with an arc, drawn from another vertex or clockwise, equals the arch drawn from the closest vertex; circles and rounded rectangles stay as drawn; a rectangle pairs as a polygon) and refuses curved sections with different edge counts, holes and splines run backward. |
+| `tests/guided-loft.test.ts` | Lofts with end tangents against closed forms (1e-9) and their direction at the ends (1e-6 rad); along one, two, four and six rails against the integral of the cross-section (1e-7), the rails on the skin (5e-6 mm), a dome along meridians against the sphere; creases, holes, rails from body edges, tilted sections; STEP, a Boolean and a fillet afterwards; refusals. |
+| `tests/spline-sweep.test.ts` | Sweeps along space splines and mixed paths: volume = area x length (1e-5), attitude at both ends, twist, scale and offset profiles; helices (1e-4), conical and left-handed; refusal of tight bends, self-crossing paths and corners in space. |
 | `tests/step-export.test.ts` | `exportStep` with named bodies: names (non-ASCII and quotes included) and colours on each solid, read back by `importStepBodies` in order with their volumes; the single-solid form writes `part` as before; nothing left behind; bad names, colours and lists are `invalid-input`. |
 | `tests/step-instances.test.ts` | Repeated parts: the OpenCASCADE panel's standoffs and screws as placed copies of their first occurrence; an exported assembly (three placements of one bolt, turned and moved) read back with the same products, occurrence names, placements and colour; a mirror image never taken for a copy; improper placements refused. |
 | `tests/step-structure.test.ts` | The product structure of `importStepBodies`: an OpenCASCADE assembly with repeated parts, each instance under its own occurrence name at the placement the reader used; one product per body in files without assemblies and in the kernel's own STEP; nested occurrences and STEP string escapes from text (`readStepStructure`), and text that is not STEP refused. |
@@ -171,6 +215,10 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.23**: `loft` along guide `rails`, with `startTangent` / `endTangent` (direction and magnitude) and through
+  sections on any plane (`normal`, `xAxis`); `sweep` along a `helix`, and `check`: sweeps along splines, NURBS
+  curves and helices are verified and refused where they give no true solid (they returned wrong solids before; `check: false`
+  returns them still). In TypeScript on the same smlibwasm build; lofts and sweeps that use none of this are unchanged.
 - **0.1.22**: `offsetFaces(solid, faces, distance)` exposed on `ExactKernel`, forwarding to SMLib's
   `sm.offsetFaces(part, faces, distance)` so callers can push or pull planar and cylindrical faces
   along their outward normals while rebuilding adjacent faces to stay watertight (tested in
@@ -389,8 +437,10 @@ file-format reader and writer, not to OpenCASCADE code.
 
 ```sh
 cd packages/exact-kernel
-npm run build        # dist/ (esbuild; tooling and smlibwasm, checked against its pins, come from the lab's root install)
-npm test             # builds, then the four test files above
+npm install --no-package-lock --ignore-scripts   # tooling, without the lab's root install
+npm run fetch:smlibwasm   # the pinned smlibwasm tree, without compiling it
+npm run build        # dist/ (esbuild; smlibwasm is checked against its pins)
+npm test             # builds, then the test files above
 npm run typecheck
 npm pack             # crispcad-exact-kernel-<version>.tgz (prepack rebuilds)
 npm run release      # the release tarball, on smlibwasm built from source (below)
@@ -404,6 +454,12 @@ and prints the tarball's SHA-256 and integrity; it stops on any difference. Tag
 `exact-kernel-v<version>` and attach the tarball to a GitHub release with those. Do not publish
 to npm. The package depends on nothing: `BUILD-PROVENANCE.json` (shipped) records the sources,
 the Emscripten SDK and the hashes of the smlibwasm build it bundles ([BUILD-WASM.md](BUILD-WASM.md)).
+
+While the module stays the same, a release needs no compiler: `scripts/fetch-smlibwasm.sh` puts the pinned
+tree together from npm and an earlier release, and `npm test` and `npm pack` do the rest (0.1.22, 0.1.23). The
+workflow `.github/workflows/exact-kernel.yml` does this on GitHub when a tag `exact-kernel-v*` is pushed, and
+attaches the tarball to the release unless one is there; started by hand it builds and tests, and with
+`from_source` compiles smlibwasm. Nothing else starts it.
 
 ## Provenance
 

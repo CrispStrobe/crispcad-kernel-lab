@@ -16,8 +16,8 @@
 //
 // smlibwasm is taken from the nearest node_modules/@classcad/smlibwasm: for a release, the tree
 // scripts/build-smlibwasm.sh builds from source, which scripts/release.sh puts in this package's
-// node_modules (it carries a `.source-build.json`); otherwise the lab's npm install. Either way
-// every smlibwasm file the bundle uses must have the sha256 pinned in BUILD-PROVENANCE.json, so
+// node_modules (it carries a `.source-build.json`), or the same tree put together by
+// scripts/fetch-smlibwasm.sh (`.fetched.json`); otherwise the lab's npm install. Either way every smlibwasm file the bundle uses must have the sha256 pinned in BUILD-PROVENANCE.json, so
 // both give the same bytes.
 import esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -52,6 +52,7 @@ assertPinned(smlibDir, smlibDir, f => f.startsWith('wasm/') || (f.startsWith('di
     throw new Error('smlibwasm\'s loader does not pass _emscripten_resize_heap as import a.D: update RESIZE_HEAP_IMPORT in src/smlib-kernel.ts.');
   }
 }
+const fetched = existsSync(join(smlibDir, '.fetched.json')) ? JSON.parse(readFileSync(join(smlibDir, '.fetched.json'), 'utf8')) : undefined;
 const sourceBuild = existsSync(join(smlibDir, '.source-build.json')) ? JSON.parse(readFileSync(join(smlibDir, '.source-build.json'), 'utf8')) : undefined;
 
 rmSync(dist, { recursive: true, force: true });
@@ -105,6 +106,8 @@ const inputs = Object.keys(result.metafile.inputs).sort().map(licenceOf);
 inputs.push({ file: `@classcad/smlibwasm@${smlib.version}/wasm/smlibwasm.wasm`, licence: 'Apache-2.0 AND MIT', note: 'SMLib / USD BRep (NVIDIA, Apache-2.0) with AWV bindings (MIT); copied as dist/smlibwasm.wasm' });
 const built = sourceBuild
   ? { from: 'source', smlibpy: provenance.sources.smlibpy.commit, 'usd-brep': provenance.sources['usd-brep'].commit, emsdk: provenance.sources.emsdk.version, builtAt: sourceBuild.builtAt, host: sourceBuild.host }
+  : fetched
+  ? { from: 'release', module: fetched.moduleFrom, note: 'the module of that release and the npm package\'s JavaScript, byte-identical to the source build (BUILD-PROVENANCE.json)' }
   : { from: 'npm', note: 'the lab\'s npm install of @classcad/smlibwasm, byte-identical to the source build (BUILD-PROVENANCE.json)' };
 writeFileSync(join(dist, 'bundle-inputs.json'), JSON.stringify({ smlibwasm: smlib.version, build: built, wasmSha256: provenance.files['wasm/smlibwasm.wasm'], fontReplaced: 'dist/_fonts.js', inputs }, null, 2) + '\n');
 
