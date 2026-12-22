@@ -282,6 +282,16 @@ export interface ExactProfileOps {
   area(profile: ExactProfile): number;
 }
 
+/** A face of a polyhedron as indices of its points (holes since 0.1.24): one outline, counter-clockwise seen from
+ * outside, or an outline with holes, which run clockwise (as the boundary loops of a mesh do). */
+export type PolyhedronFace = readonly number[] | { readonly outer: readonly number[]; readonly holes: readonly (readonly number[])[] };
+export interface PolyhedronOptions {
+  /** How far (model units) vertices may lie off the plane of their face, for coordinates that were
+   * rounded, such as 2e-5 for a mesh stored in single precision. Such a face stays one planar face:
+   * the vertices move onto it, by at most three times the tolerance. Default 1e-9: nothing moves. */
+  readonly tolerance?: number;
+}
+
 export interface ExactKernel {
   readonly name: string;
   readonly version: string;
@@ -295,8 +305,11 @@ export interface ExactKernel {
   cone(bottomRadius: number, topRadius: number, height: number): ExactSolid;
   sphere(radius: number): ExactSolid;
   torus(majorRadius: number, minorRadius: number): ExactSolid;
-  /** Closed solid bounded by planar polygon faces (counter-clockwise seen from outside). */
-  polyhedron(points: readonly Vec3[], faces: readonly (readonly number[])[]): ExactSolid;
+  /** Closed solid bounded by planar polygon faces (counter-clockwise seen from outside), with or
+   * without holes. Faces off their plane by more than the tolerance are split into triangles.
+   * Several closed shells give one body: separate ones are its `components`, and a shell inside
+   * another whose faces point into it (as the skin of a cavity does in a mesh) is a void there. */
+  polyhedron(points: readonly Vec3[], faces: readonly PolyhedronFace[], options?: PolyhedronOptions): ExactSolid;
 
   readonly profile: ExactProfileOps;
   /** Prism from z = 0 to z = height. */

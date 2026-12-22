@@ -11,8 +11,9 @@ import type { P3 } from './nurbs-math.ts';
 const fail = (message: string): never => { throw new ExactKernelError('kernel-failure', message); };
 const at = (v: P3): string => `(${v.map(x => +x.toPrecision(4)).join(', ')})`;
 
-/** The first place where triangles that share no corner pass through each other, or null. */
-export function meshCrossing(vertices: ArrayLike<number>, triangles: ArrayLike<number>): P3 | null {
+/** The first place where triangles that share no corner pass through each other, or null. `rim`: how
+ * far inside a triangle (barycentric) an edge must pass; a little below 0 counts its border too. */
+export function meshCrossing(vertices: ArrayLike<number>, triangles: ArrayLike<number>, rim = 1e-6): P3 | null {
   const count = triangles.length / 3, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < vertices.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, vertices[i]!); hi[i % 3] = Math.max(hi[i % 3]!, vertices[i]!); }
   const size = Math.max(...hi.map((h, k) => h - lo[k]!)), eps = 1e-7 * size;
@@ -47,7 +48,7 @@ export function meshCrossing(vertices: ArrayLike<number>, triangles: ArrayLike<n
       if (mineIds.some(i => other.includes(i))) continue;
       const A = [0, 1, 2].map(k => corner(t, k)), B = [0, 1, 2].map(k => corner(o, k));
       for (let k = 0; k < 3; k++) {
-        const hit = pierces(A[k]!, A[(k + 1) % 3]!, B, eps) ?? pierces(B[k]!, B[(k + 1) % 3]!, A, eps);
+        const hit = pierces(A[k]!, A[(k + 1) % 3]!, B, eps, rim) ?? pierces(B[k]!, B[(k + 1) % 3]!, A, eps, rim);
         if (hit) return hit;
       }
     }
@@ -57,7 +58,7 @@ export function meshCrossing(vertices: ArrayLike<number>, triangles: ArrayLike<n
 }
 
 /** Where the segment p-q passes through the inside of a triangle (by more than eps), or null. */
-function pierces(p: P3, q: P3, [a, b, c]: P3[], eps: number): P3 | null {
+function pierces(p: P3, q: P3, [a, b, c]: P3[], eps: number, inside: number): P3 | null {
   const ux = b![0] - a![0], uy = b![1] - a![1], uz = b![2] - a![2], vx = c![0] - a![0], vy = c![1] - a![1], vz = c![2] - a![2];
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nn = nx * nx + ny * ny + nz * nz, len = Math.sqrt(nn);
   if (!(len > eps * eps)) return null;
@@ -66,7 +67,7 @@ function pierces(p: P3, q: P3, [a, b, c]: P3[], eps: number): P3 | null {
   const s = dp / (dp - dq), x = p[0] + (q[0] - p[0]) * s, y = p[1] + (q[1] - p[1]) * s, z = p[2] + (q[2] - p[2]) * s;
   const wx = x - a![0], wy = y - a![1], wz = z - a![2];
   const beta = ((wy * vz - wz * vy) * nx + (wz * vx - wx * vz) * ny + (wx * vy - wy * vx) * nz) / nn;
-  const gamma = ((uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz) / nn, inside = 1e-6;
+  const gamma = ((uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz) / nn;
   return beta > inside && gamma > inside && beta + gamma < 1 - inside ? [x, y, z] : null;
 }
 

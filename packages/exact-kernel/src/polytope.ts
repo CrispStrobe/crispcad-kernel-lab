@@ -207,7 +207,7 @@ export function planarFaces(points: readonly Vec3[], faces: readonly (readonly n
   return out;
 }
 
-function newell(points: readonly Vec3[], f: readonly number[]): Vec3 | null {
+export function newell(points: readonly Vec3[], f: readonly number[]): Vec3 | null {
   const nrm: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < f.length; i++) {
     const a = points[f[i]], b = points[f[(i + 1) % f.length]];

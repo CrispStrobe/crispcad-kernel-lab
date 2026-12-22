@@ -70,7 +70,7 @@ about world Z.
 
 | Group | Operations |
 | --- | --- |
-| Primitives | `box`, `cylinder`, `cone` (frustum, one radius may be 0), `sphere`, `torus`, `polyhedron` (a face that is not planar within 1e-9 is split into triangles) |
+| Primitives | `box`, `cylinder`, `cone` (frustum, one radius may be 0), `sphere`, `torus`, `polyhedron` (a face that is not planar within 1e-9 is split into triangles; since 0.1.24 faces with holes, a `tolerance` and several shells) |
 | Profiles (`k.profile`) | `polygon` (even-odd, holes; a contour that crosses itself is refused), `circle`, `rectangle`, `roundedRectangle`, `path` (lines, three-point / radius / sagitta arcs, splines; refused if it crosses itself), `text` (always `unsupported`: no font), 2D `union`/`subtract`/`intersect`/`hull`/`offset`, `translate`/`rotate`/`scale`, `bounds`, `area` |
 | Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled; `pairing`, and since 0.1.23 guide `rails`, end tangents and sections on any plane, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor; since 0.1.23 a helix, and a check of the result, below) |
 | Booleans, transforms | `union`, `subtract`, `intersect`, `splitByPlane`, `translate`, `rotate` (axis, pivot), `mirror` (normal, origin), `scale` (per axis, signed) |
@@ -106,6 +106,20 @@ loaded M1).
 Smooth lofts through outline wires and through faces are different surfaces in SMLib (the same
 vertices, another section parametrisation): CrispCAD's 8-gon vase is 72,931.33 mm³ through
 polygon faces and 72,922.22 mm³ through path outlines, in 0.1.4 and now.
+
+**`polyhedron(points, faces, { tolerance })` from meshes** (since 0.1.24; millimetres). A face is `number[]` or
+`{ outer, holes }`: the outline counter-clockwise seen from outside, the holes clockwise, as the boundary loops of
+merged mesh triangles run. `tolerance` (default 1e-9) is for rounded coordinates, such as 2e-5 for a mesh once stored
+in single precision: a face whose vertices lie within it stays one planar face. The vertices are moved, together and
+as little as possible, until every such face is planar, by at most three times the tolerance; so the edges stay
+exact. Where that is not enough, and for faces further off, faces are split into triangles, holes included. Faces
+meant to be flush with other bodies are not snapped to round coordinates. Points shared by
+faces need the same index or the very same coordinates. Several closed shells give one solid handle: separate bodies
+are its `components` (`solidCount`), and a shell inside another that faces inwards, as in a closed mesh, is a void.
+Refused as `invalid-input`: open shells, holes outside their outline or crossing each other, shells nested the wrong
+way round, and (with holes, a tolerance or several shells) faces that run through each other. The volume is compared
+with the one the faces enclose before the solid is returned. A `shell` of a solid with many facets is slow in
+SMLib (a plate with two 96-sided holes takes about 25 s of computing), so raise `guardSeconds` for it.
 
 **`loft` along rails and with end tangents** (since 0.1.23; millimetres, all points in world space):
 
@@ -196,6 +210,7 @@ Nothing falls back to a mesh.
 | `tests/draft-shell-sweep.test.ts` | Drafted blocks, pins and holes against the exact prismatoid and cone volumes (1e-12); asymmetric chamfers; outward shells (sharp and round, open and closed); sweeps along arcs, lines with arcs, splines and rational curves (Pappus), scaled, twisted and anchored; NURBS path profiles; refusals by code |
 | `tests/sheet-metal.test.ts` | A 100 x 60 x 2 plate with two 25 mm flanges (radius 3, K 0.44): 152.18937949592838 mm flat, two bends, both volumes; folds and back; a part read from STEP with every K-factor form; DXF layers, units and handles; refusals |
 | `tests/sheets.test.ts` | Sheets against closed forms: grids, clouds with an outlier, NURBS round trip of a sphere, curvature, ruled, filled, thickened, stitched open and closed, blended, split and trimmed; sheets and solids never pass for each other; results leave `scope` alive |
+| `tests/mesh-solids.test.ts` | Closed meshes as merged faces: a plate with two 96-sided holes and a tapered dovetail, exact, in single precision and off by 1e-5: one face per flat, volume (1e-9, 1e-6 with rounded coordinates), fillet, chamfer, shell, union (sunk and flush), split, STEP; several shells, voids and bodies in voids; refusals. |
 | `tests/polyhedra.test.ts` | Loft polyhedra as CrispCAD lowers them (six-decimal points, hull for convex ones): the chandelier canopy frustum and 4-section 10/12/16-gon rollers 30 mm to 10 m long against closed-form volume and area (1e-6); non-planar polyhedron faces; hull closure, planarity, Euler characteristic and budget. |
 | `tests/no-font.test.ts` | The bundle's font module is empty; `text` is `unsupported`; fillet + shell + STEP round trip still work. |
 | `tests/limits.test.ts` | `maxMemoryBytes` (80 MiB) ends a 261,124-triangle tessellation with an out-of-memory error without growing past it, and the kernel builds afterwards; `guardSeconds`; one ceiling per process; the shipped module is the pinned build. |
@@ -215,6 +230,11 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.24**: `polyhedron` takes faces with holes (`{ outer, holes }`), `{ tolerance }` for vertices slightly off
+  their planes (each such face stays one planar face) and several shells with voids, so that closed triangle meshes
+  become solids. In TypeScript on the same smlibwasm build. Calls with one shell of plain outlines and no tolerance
+  are unchanged; a void given as plain outlines was filled before and is now a void, and bodies that run through each
+  other are refused.
 - **0.1.23**: `loft` along guide `rails`, with `startTangent` / `endTangent` (direction and magnitude) and through
   sections on any plane (`normal`, `xAxis`); `sweep` along a `helix`, and `check`: sweeps along splines, NURBS
   curves and helices are verified and refused where they give no true solid (they returned wrong solids before; `check: false`

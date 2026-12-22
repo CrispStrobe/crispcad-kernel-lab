@@ -25,6 +25,7 @@ import { call, createContext, outlineOf, partOf, polygonOf, sketchOf, solidOf, v
 import { compatibleSections, originOrders, type LoftPairing, type P3 } from './compatible-sections.ts';
 import { exactBoundingBox } from './bbox.ts';
 import { planarFaces } from './polytope.ts';
+import { flatFaces, loopsOf, nestShells, PLANAR, refuseCrossing, sharePoints, shellsOf, type Loops, type PolyShell } from './polyhedron.ts';
 import { createProfileOps } from './smlib-profile.ts';
 import { curveEdges, railCurve, sweepAlong } from './smlib-curves.ts';
 import { guidedLoft } from './guided-loft.ts';
@@ -204,6 +205,24 @@ const tolerances = (options: { tolerance?: number; angleDeg?: number }) => {
   return { tolerance, angle };
 };
 
+/** Gap closed between the faces of a polyhedron whose vertices were put onto their planes. */
+const SEAM = 1e-6;
+/** The faces (outline, then holes) sewn into one closed body. */
+function stitched(sm: Smlib, points: readonly Vec3[], faces: readonly Loops[], tolerance?: number): Part {
+  // (all wires of a face in one kernel call: `makeFace` cuts its holes out one by one)
+  const fromWires = (sm.Sketch as unknown as { _fromWires(wires: unknown[]): InstanceType<Smlib['Sketch']> })._fromWires;
+  const sketches = faces.map(f => {
+    const wires = f.map(l => { const loop = l.map(i => vec(points[i]!)); return sm.Polyline(...loop, loop[0]!); });
+    if (wires.length === 1) return sm.makeFace(wires[0]!);
+    const face = fromWires.call(sm.Sketch, wires);
+    if (face.faces().length !== 1) invalid('The holes of a polyhedron face must lie inside its outline, apart from each other.');
+    return face;
+  });
+  const body = tolerance === undefined ? sm.stitch(...sketches) : sm.stitch(...sketches, { tolerance });
+  if (!(body instanceof sm.Part) || !body.isValid()) return invalid('The polyhedron faces do not close around a valid solid.');
+  return body;
+}
+
 function primitives({ sm, solid }: Ctx): Pick<ExactKernel, 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'polyhedron'> {
   return {
     box(size) { positive('Box size', ...size); return call('Box', () => solid('Box', sm.Box(size[0], size[1], size[2]))); },
@@ -220,18 +239,32 @@ function primitives({ sm, solid }: Ctx): Pick<ExactKernel, 'box' | 'cylinder' | 
       if (minor >= major) invalid('The tube radius must be smaller than the major radius.');
       return call('Torus', () => solid('Torus', sm.Torus(major, minor)));
     },
-    polyhedron(points, faces) {
+    polyhedron(points, faces, options = {}) {
       if (!Array.isArray(points) || points.length < 4 || !Array.isArray(faces) || faces.length < 4) invalid('A polyhedron needs at least four points and four faces.');
       for (const p of points) finite('Polyhedron points', p[0], p[1], p[2]);
-      for (const f of faces) if (!Array.isArray(f) || f.length < 3 || f.some(i => !Number.isInteger(i) || i < 0 || i >= points.length)) invalid('Polyhedron faces must index at least three existing points.');
+      const loops = faces.map(f => loopsOf(f, points.length)), { tolerance } = options;
+      if (tolerance !== undefined) positive('Polyhedron tolerance', tolerance);
+      // Plain outlines as they are: a face SMLib cannot make planar is split into triangles (same surface, same edges).
+      const plain = tolerance === undefined && loops.every(f => f.length === 1);
+      const shared = plain ? loops : sharePoints(points, loops);
+      const flat = plain ? { points, faces: planarFaces(points, loops.map(f => f[0]!)).map(f => [f]) } : flatFaces(points, shared, tolerance ?? PLANAR);
+      const shells = shellsOf(flat.points, flat.faces), closed = shells.every(s => s.closed);
+      // Outlines that need nothing below keep the path of earlier versions (all shells inside out are turned).
+      if (plain && (shells.length === 1 || !closed || shells.every(s => s.volume < 0))) return call('stitch (polyhedron)', () => sm.scope(() => solidOf(stitched(sm, flat.points, flat.faces))));
+      if (!closed) invalid('The polyhedron faces do not close around a valid solid.');
+      const nested = nestShells(flat.points, shells);
+      refuseCrossing(flat.points, flat.faces);
       return call('stitch (polyhedron)', () => sm.scope(() => {
-        // A face SMLib cannot make planar is split into triangles first (same surface, same edges).
-        const faceSketches = planarFaces(points, faces).map(f => {
-          const loop = f.map((i: number) => vec(points[i]));
-          return sm.makeFace(sm.Polyline(...loop, loop[0]));
-        });
-        const body = sm.stitch(...faceSketches);
-        if (!(body instanceof sm.Part) || !body.isValid()) invalid('The polyhedron faces do not close around a valid solid.');
+        // Voids are built facing outwards: cut out facing inwards, they confuse `components`.
+        const turned = (v: PolyShell) => v.faces.map(f => f.map(l => [...l].reverse()));
+        const whole = nested.filter(b => !b.voids.length).flatMap(b => b.body.faces), parts: Part[] = [];
+        if (whole.length) parts.push(stitched(sm, flat.points, whole, SEAM));
+        for (const { body, voids } of nested) if (voids.length) parts.push(stitched(sm, flat.points, body.faces, SEAM).cut(stitched(sm, flat.points, voids.flatMap(turned), SEAM)) as Part);
+        // (Stitching turns every shell outwards again, so bodies with voids are joined as solids.)
+        const body = parts.reduce((a, b) => a.fuse(b) as Part);
+        const volume = shells.reduce((s, x) => s + x.volume, 0), size = shells.reduce((s, x) => s + Math.abs(x.volume), 0);
+        if (!(body instanceof sm.Part) || !body.isValid() || body.solids().length !== nested.length) return invalid('The polyhedron faces do not close around a valid solid.');
+        if (!(Math.abs(body.volume - volume) <= 1e-7 * size)) throw new ExactKernelError('kernel-failure', `The polyhedron came out with a volume of ${body.volume} where its faces enclose ${volume}, so it was refused.`);
         return solidOf(body as Part);
       }));
     },
