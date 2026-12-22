@@ -26,7 +26,8 @@ import { compatibleSections, originOrders, type LoftPairing, type P3 } from './c
 import { exactBoundingBox } from './bbox.ts';
 import { planarFaces } from './polytope.ts';
 import { createProfileOps } from './smlib-profile.ts';
-import { sweepAlong } from './smlib-curves.ts';
+import { curveEdges, railCurve, sweepAlong } from './smlib-curves.ts';
+import { guidedLoft } from './guided-loft.ts';
 import { createSheetOps } from './smlib-sheets.ts';
 import { createSheetMetalOps } from './smlib-sheetmetal.ts';
 import { edgesAt, namedFaces, topologyOf } from './topology.ts';
@@ -353,8 +354,16 @@ function sweeps(ctx: Ctx): Pick<ExactKernel, 'extrude' | 'revolve' | 'loft' | 's
       for (const s of sections) finite('Loft section position', ...s.at);
       const pairing = options.pairing ?? 'authored';
       if (pairing !== 'authored' && pairing !== 'closest') invalid(`Unknown loft pairing '${String(pairing)}' (authored or closest).`);
+      const { rails, startTangent, endTangent } = options, tangent = startTangent !== undefined || endTangent !== undefined;
+      if (rails !== undefined && (!Array.isArray(rails) || !rails.length)) invalid('Loft rails are a list of at least one curve.');
+      if (options.ruled && (rails || tangent)) invalid('A ruled loft runs straight from section to section: it takes no rails and no end tangents.');
+      if (rails && tangent) throw new ExactKernelError('unsupported', 'A loft takes rails or end tangents, not both: along rails, the rails set the direction at the ends.');
       return call('loft', () => sm.scope(() => {
         const ruled = !!options.ruled;
+        if (rails || tangent || sections.some(s => s.normal !== undefined || s.xAxis !== undefined)) {
+          const curves = (rails ?? []).map((r, i) => railCurve(curveEdges(sm, r), `rail ${i + 1}`));
+          return solid('loft', guidedLoft(sm, sections, { rails: curves, start: startTangent, end: endTangent, ruled, closest: pairing === 'closest' }));
+        }
         // Straight-edged single outlines with different vertex counts get vertices inserted as
         // OCCT's ThruSections inserts them; with equal counts they are re-started as OCCT does only
         // for pairing 'closest' (compatible-sections.ts). 'authored' equal counts take the path below,

@@ -3,8 +3,10 @@
 //
 // Space curves (lines, arcs, splines, NURBS and the edges of bodies) for rails and for the borders of
 // surfaces, and the sweep along them.
-import type { BodyEdges, CurvePath, CurveSegment, CurveSource, ExactProfile, ExactSolid, NurbsCurveData, SweepOptions, Vec3 } from './exact-kernel.ts';
+import type { BodyEdges, CurvePath, CurveSegment, CurveSource, ExactProfile, ExactSolid, HelixPath, HelixShape, NurbsCurveData, SweepOptions, Vec3 } from './exact-kernel.ts';
 import { bodyOf, call, sketchOf, vec, type Ctx, type Edge, type Smlib, type Wire } from './smlib-context.ts';
+import { ArcCurve, chainAt, chainOf, dist, reversedChain, xyz, type Chain } from './nurbs-math.ts';
+import { checkSweep } from './sweep-check.ts';
 import { edgesAt } from './topology.ts';
 import { finite, invalid, point, positive, unitVector } from './validate.ts';
 
@@ -76,6 +78,23 @@ export function curveOf(sm: Smlib, source: CurveSource): Edge | Wire {
   return edges.length === 1 ? edges[0]! : new sm.Wire(edges);
 }
 
+/** A curve source's edges as one rail, end to end. */
+export function railCurve(edges: readonly Edge[], name: string): ArcCurve {
+  const chains = edges.map(e => { const n = e.nurbs(); return chainOf(n.degree, [...n.knots], n.points.map(xyz), n.weights ? [...n.weights] : null); });
+  const ends = (c: Chain): [P3, P3] => [chainAt(c, 0), chainAt(c, 1)];
+  // Edges of a body come in the order they are chosen and may run either way: chain them.
+  const left = [...chains], out: Chain[] = [left.shift()!];
+  while (left.length) {
+    const tail = ends(out.at(-1)!)[1], head = ends(out[0]!)[0];
+    let k = -1, how = 0;
+    left.forEach((c, i) => { const [a, b] = ends(c); [dist(a, tail), dist(b, tail), dist(b, head), dist(a, head)].forEach((d, m) => { if (k < 0 && d < 1e-6) { k = i; how = m; } }); });
+    if (k < 0) invalid(`The pieces of ${name} do not join end to end.`);
+    const next = left.splice(k, 1)[0]!;
+    if (how < 2) out.push(how ? reversedChain(next) : next); else out.unshift(how === 3 ? reversedChain(next) : next);
+  }
+  return new ArcCurve(out.flatMap(c => c.segments));
+}
+
 function scaleLaw(scale: SweepOptions['scale']): [number, number] | [number, number][] | null {
   if (scale === undefined) return null;
   if (!Array.isArray(scale) || scale.length < 2) return invalid('The sweep scale must be [start, end] or [fraction, scale] pairs.');
@@ -112,15 +131,36 @@ function sweepOptions(options: SweepOptions): Record<string, unknown> {
   return out;
 }
 
-const isPolyline = (rail: readonly Vec3[] | CurvePath): rail is readonly Vec3[] => Array.isArray(rail);
-export function sweepAlong({ sm, solid }: Ctx, profile: ExactProfile, rail: readonly Vec3[] | CurvePath, options: SweepOptions): ExactSolid {
+function helixEdge(sm: Smlib, h: HelixShape): Edge {
+  if (!h || typeof h !== 'object') return invalid('A helix is { radius, pitch, turns }.');
+  positive('Helix radius, pitch and turns', h.radius, h.pitch, h.turns);
+  if (h.endRadius !== undefined) positive('Helix end radius', h.endRadius);
+  if (h.turns > 1000) invalid('A helix takes at most 1,000 turns.');
+  const center = vec(h.origin === undefined ? [0, 0, 0] : point('Helix origin', h.origin)), direction = h.axis === undefined ? [0, 0, 1] as P3 : unitVector('Helix axis', h.axis);
+  return sm.Helix(h.pitch, h.pitch * h.turns, h.radius, { center, direction, endRadius: h.endRadius ?? null, leftHanded: !!h.leftHanded });
+}
+
+type Rail = readonly Vec3[] | CurvePath | HelixPath;
+const isPolyline = (rail: Rail): rail is readonly Vec3[] => Array.isArray(rail);
+const isHelix = (rail: Rail): rail is HelixPath => 'helix' in rail;
+/** Rails with free curves are checked unless told not to; lines and arcs only when asked (as before 0.1.23). */
+const checkedByDefault = (rail: Rail): boolean => !isPolyline(rail) && (isHelix(rail) || rail.segments.some(s => s.kind === 'spline' || s.kind === 'nurbs'));
+export function sweepAlong({ sm, solid }: Ctx, profile: ExactProfile, rail: Rail, options: SweepOptions): ExactSolid {
   if (isPolyline(rail)) {
     if (rail.length < 2) invalid('A sweep rail needs at least two points.');
     for (const q of rail) finite('Sweep rail points', ...q);
-  } else if (!rail || typeof rail !== 'object') invalid('A sweep rail is a list of points or { start, segments }.');
-  const given = sweepOptions(options);
+  } else if (!rail || typeof rail !== 'object') invalid('A sweep rail is a list of points, { start, segments } or { helix }.');
+  const given = sweepOptions(options), { check = checkedByDefault(rail) } = options;
+  if (typeof check !== 'boolean') invalid('The sweep check option must be true or false.');
   return call('sweep', () => sm.scope(() => {
-    const path = !isPolyline(rail) ? curveOf(sm, rail) : rail.length === 2 ? sm.Line(vec(rail[0]!), vec(rail[1]!)) : sm.Polyline(rail.map(vec));
-    return solid('sweep', sm.sweep(sketchOf(profile), path, given));
+    const path = !isPolyline(rail) ? isHelix(rail) ? helixEdge(sm, rail.helix) : curveOf(sm, rail) : rail.length === 2 ? sm.Line(vec(rail[0]!), vec(rail[1]!)) : sm.Polyline(rail.map(vec));
+    const sketch = sketchOf(profile);
+    if (!check) return solid('sweep', sm.sweep(sketch, path, given));
+    // (a helix carries the profile at a fixed attitude to its axis unless told otherwise)
+    const up = options.up ?? (!isPolyline(rail) && isHelix(rail) ? rail.helix.axis ?? [0, 0, 1] : undefined);
+    const verify = checkSweep(sm, sketch, railCurve(path instanceof sm.Edge ? [path] : [...path.edges()], 'the path'), { ...options, up });
+    const swept = sm.sweep(sketch, path, given);
+    if (swept instanceof sm.Part) verify(swept);
+    return solid('sweep', swept);
   }));
 }

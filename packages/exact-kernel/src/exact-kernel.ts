@@ -107,8 +107,31 @@ export type PathSegment =
 
 /** How `loft` pairs the vertices of neighbouring sections (see ExactKernel.loft). */
 export type LoftPairing = 'authored' | 'closest';
-export interface LoftOptions { ruled?: boolean; pairing?: LoftPairing }
-export interface LoftSection { profile: ExactProfile; /** Where the XY profile is placed. */ at: Vec3 }
+/** How a loft leaves its first section or reaches its last (since 0.1.23): `'normal'`, square to the
+ * section's plane; a direction of travel (from the first section towards the last, at both ends); or
+ * either with a `magnitude`, how strongly it holds on to that direction: 1 (the default) is the
+ * speed at which the loft would run straight from section to section, 2 twice that. */
+export type LoftEnd = 'normal' | Vec3 | { direction?: 'normal' | Vec3; magnitude?: number };
+export interface LoftOptions {
+  ruled?: boolean;
+  pairing?: LoftPairing;
+  /** Curves the skin follows (since 0.1.23): each runs through the outline of every section, in their
+   * order (within 0.001 mm; it may run on past the ends). See `ExactKernel.loft`. */
+  rails?: readonly CurveSource[];
+  /** Directions at the two ends (since 0.1.23). Not with `ruled` or `rails`. */
+  startTangent?: LoftEnd;
+  endTangent?: LoftEnd;
+}
+export interface LoftSection {
+  profile: ExactProfile;
+  /** Where the profile's [0, 0] is placed. */
+  at: Vec3;
+  /** Since 0.1.23: the normal of the section's plane (default [0, 0, 1]), and the direction in space of
+   * the profile's X axis, seen in that plane (default the world X axis, or Y where the normal lies within
+   * 26 degrees of X). The profile's Y is normal x X. */
+  normal?: Vec3;
+  xAxis?: Vec3;
+}
 
 /** One body of a STEP file written by `exportStep` (since 0.1.10). */
 export interface StepExportBody {
@@ -138,7 +161,7 @@ export interface StepExportOptions {
 
 import type { StepOccurrence } from './step-structure.ts';
 export type { StepOccurrence } from './step-structure.ts';
-import type { CurvePath, ExactSheetMetalOps, ExactSheetOps, SweepOptions } from './sheets.ts';
+import type { CurvePath, CurveSource, ExactSheetMetalOps, ExactSheetOps, HelixPath, SweepOptions } from './sheets.ts';
 export type * from './sheets.ts';
 
 /** An asymmetric chamfer (since 0.1.14): `distance` is measured on the `reference` face of each edge
@@ -294,12 +317,27 @@ export interface ExactKernel {
    * re-started at the vertex and direction closest to the section before (lines and circular arcs
    * either way, other curves only forward from a path's own edges); sections without a corner stay
    * as drawn; different edge counts with a curved edge, and sections with holes, are `unsupported`.
+   *
+   * Since 0.1.23, `rails`, `startTangent` / `endTangent` and sections with a `normal` or `xAxis` build the
+   * skin another way (smooth: cubic along the loft, spaced by the distance between the outlines' centres).
+   * Outlines are paired counter-clockwise from the rails, else from their first vertices; runs with
+   * different numbers of edges are cut at equal fractions of their length. With rails, each
+   * cross-section of the loft without them is moved by the affine map that brings its rail points onto
+   * the rails: straight edges stay straight, circles become ellipses, and one rail alone leaves the
+   * opposite side where it was. From four rails on, what no affine map can follow is spread along the
+   * outline between them. The result is checked (valid, one body, the volume of its surfaces within
+   * 1e-5, no skin running through itself) and refused as `kernel-failure` otherwise.
    */
   loft(sections: readonly LoftSection[], options?: LoftOptions): ExactSolid;
   /** Sweep the XY profile along a rail: a polyline, or since 0.1.14 a path of lines, arcs, splines and
    * NURBS curves, with a chosen attitude, twist and scale (`SweepOptions`). By default the profile
-   * is turned perpendicular to the rail's start, the centre of its box on the rail. */
-  sweep(profile: ExactProfile, rail: readonly Vec3[] | CurvePath, options?: SweepOptions): ExactSolid;
+   * is turned perpendicular to the rail's start, the centre of its box on the rail.
+   *
+   * The start: the profile's plane is turned from +Z (from -Z where the rail starts downwards) to the
+   * rail's direction by the smallest rotation, so along +Z it lies as drawn. From there it turns no more
+   * than the rail does (no twist of its own). Along a helix (since 0.1.23) it keeps its attitude to the
+   * axis instead; about +Z its X points away from the axis, and its Y down for a low pitch. */
+  sweep(profile: ExactProfile, rail: readonly Vec3[] | CurvePath | HelixPath, options?: SweepOptions): ExactSolid;
 
   union(first: ExactSolid, ...rest: ExactSolid[]): ExactSolid;
   subtract(base: ExactSolid, ...cutters: ExactSolid[]): ExactSolid;

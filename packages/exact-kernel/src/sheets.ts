@@ -41,6 +41,23 @@ export type CurveSegment =
   | { kind: 'nurbs'; curve: NurbsCurveData };
 /** A space curve given by its pieces. */
 export interface CurvePath { start: Vec3; segments: readonly CurveSegment[] }
+/** A helix as a sweep's rail (since 0.1.23): it starts `radius` out from `origin` (for the default axis at
+ * origin + [radius, 0, 0]) and climbs `pitch` along the axis per turn. */
+export interface HelixPath { helix: HelixShape }
+export interface HelixShape {
+  radius: number;
+  /** Rise per turn, along the axis. */
+  pitch: number;
+  /** Need not be whole. */
+  turns: number;
+  /** The radius at the end (a conical helix); default `radius`. */
+  endRadius?: number;
+  /** Default right-handed: counter-clockwise seen from the end of the axis. */
+  leftHanded?: boolean;
+  /** Default [0, 0, 0], and the axis [0, 0, 1]. */
+  origin?: Vec3;
+  axis?: Vec3;
+}
 /** Edges of a body, by their positions in its topology: a chain, in any order. */
 export interface BodyEdges { body: ExactSolid | ExactSheet; edgeIndices: readonly number[] }
 export type CurveSource = CurvePath | BodyEdges;
@@ -64,6 +81,12 @@ export interface SweepOptions {
   /** Corners of the rail: `'mitre'` (the default for planar rails), or `'pieces'`: each smooth run is
    * swept by itself and the pieces joined. */
   corners?: 'mitre' | 'pieces';
+  /** Since 0.1.23: check the result, and refuse it as `kernel-failure` where the path bends more tightly
+   * than the profile reaches, the solid is not valid and one body, its volume is not the one the profile
+   * sweeps out (within 1e-4), or it runs through itself; and as `unsupported` where the path has a corner
+   * that cannot be mitred. Default: true for rails with splines or NURBS curves and for helices, false
+   * for lines and arcs, whose results are then as before. */
+  check?: boolean;
 }
 
 /** How far the points given to `fitPoints` lie from the fitted surface (true distances). */
