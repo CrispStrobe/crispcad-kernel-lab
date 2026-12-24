@@ -18,7 +18,7 @@ import { outlineOf, sketchOf, vec } from './smlib-context.ts';
 import { checkSolid } from './solid-check.ts';
 import { finite, invalid, unitVector } from './validate.ts';
 import {
-  add, ArcCurve, bezierAt, cartesian, chainAt, chainOf, chainPart, cross, dist, dot, elevateTo, GAUSS5, hermite, homogeneous, lerp, monotoneSlopes, mul, norm, refine,
+  add, ArcCurve, bezierAt, cartesian, chainAt, chainOf, chainPart, cross, dist, dot, elevateTo, GAUSS5, hermite, homogeneous, lerp, closedSplineSlopes, monotoneSlopes, mul, norm, refine,
   reversedChain, rotateAbout, splineSlopes, standard, sub, turnBetween, unit, xyz, type Chain, type H4, type P3,
 } from './nurbs-math.ts';
 
@@ -346,15 +346,17 @@ function spreadAt(spread: Spread, rest: readonly P3[], run: number): (s: number)
 
 // ---- the loft ---------------------------------------------------------------------------------------
 
-export interface GuidedOptions { rails: readonly ArcCurve[]; start?: LoftEnd; end?: LoftEnd; ruled: boolean; closest: boolean }
-interface Skin { columns: { column: Column; run: number; offset: number }[]; base: Base; width: number }
+export interface GuidedOptions { rails: readonly ArcCurve[]; start?: LoftEnd; end?: LoftEnd; ruled: boolean; closest: boolean; closed?: boolean }
+interface Skin { columns: { column: Column; run: number; offset: number }[]; base: Base; width: number; closed: boolean }
 
-/** The solid through the sections along the rails, or with the end tangents given. */
+/** The solid through the sections along the rails, with the end tangents given, or round to the first section again (`closed`). */
 export function guidedLoft(sm: Smlib, given: readonly LoftSection[], options: GuidedOptions): Part {
-  const frames = given.map(frameOf);
-  // Outlines run counter-clockwise seen from where the loft goes, whichever way the planes' normals point.
-  const ups = frames.map((f, i) => { const a = frames[Math.max(0, i - 1)]!, b = frames[Math.min(frames.length - 1, i + 1)]!, d = dot(sub(b.origin, a.origin), f.n); return Math.abs(d) > 1e-9 ? d > 0 : true; });
-  const sections = given.map((s, i) => sectionOf(sm, s, i, ups[i]!));
+  // Outlines run counter-clockwise seen from where the loft goes, whichever way the planes' normals point. The way is taken
+  // from the middles of the outlines: sections sketched on planes through one origin may all be placed at that origin.
+  const n = given.length, closed = !!options.closed, drawn = given.map((s, i) => sectionOf(sm, s, i, true));
+  const ups = drawn.map(({ frame }, i) => { const a = drawn[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!, b = drawn[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, d = dot(sub(b.centre, a.centre), frame.n); return Math.abs(d) > 1e-9 ? d > 0 : true; });
+  const sections = drawn.map((s, i) => ups[i] ? s : sectionOf(sm, given[i]!, i, false));
+  if (closed) { sections.push(sections[0]!); ups.push(ups[0]!); }
   const rails = checkOrder(sections, options.rails.map((r, i) => railOf(r, sections, i)));
   const holes = sections[0]!.holes.length;
   if (sections.some(s => s.holes.length !== holes)) unsupported('A loft needs the same number of holes in every section.');
@@ -369,15 +371,15 @@ export function guidedLoft(sm: Smlib, given: readonly LoftSection[], options: Gu
   const end = options.end === undefined ? undefined : endSlope(options.end, 'end', sections.at(-1)!, sections.at(-2)!, 1 - v.at(-2)!, total);
 
   const normals = sections.map((s, i) => mul(s.frame.n, ups[i] ? 1 : -1));
-  const along: Along = { v, start, end, ruled: options.ruled };
-  const outer = skinOf(sections.map(s => s.outer), rails.length ? rails.map(r => r.stations) : [startsOf(sections.map(s => s.outer), normals, options.closest)], along, needsSpread(rails));
+  const along: Along = { v, start, end, ruled: options.ruled, closed };
+  const outer = skinOf(sections.map(s => s.outer), rails.length ? rails.map(r => r.stations) : [startsOf(sections.map(s => s.outer), normals, options.closest, closed)], along, needsSpread(rails));
   const guide = rails.length ? guideOf(sections, rails, outer, v) : undefined;
   let { part: solid, volume } = build(sm, outer, sections, guide);
-  for (const chain of holeChains(sections)) {
-    const skin = skinOf(chain, [startsOf(chain, normals, options.closest)], along, false), hole = build(sm, skin, sections, guide, true);
+  for (const chain of holeChains(sections, closed)) {
+    const skin = skinOf(chain, [startsOf(chain, normals, options.closest, closed)], along, false), hole = build(sm, skin, sections, guide, true);
     solid = sm.cut(solid, hole.part); volume -= hole.volume;
   }
-  checkSolid(sm, solid, 'loft', { volume, tolerance: 1e-5 }, rails.length ? 'Move the rails or add a section between.' : 'Use a smaller tangent magnitude, or move the sections apart.');
+  checkSolid(sm, solid, 'loft', { volume, tolerance: 1e-5 }, rails.length ? 'Move the rails or add a section between.' : closed ? 'Put the sections in order round the ring, or add a section between.' : 'Use a smaller tangent magnitude, or move the sections apart.');
   return solid;
 }
 
@@ -388,22 +390,23 @@ function needsSpread(rails: readonly Rail[]): boolean {
 }
 
 /** Holes paired from section to section by their nearest centres. */
-function holeChains(sections: readonly Section[]): Loop[][] {
-  const used = sections.map(() => new Set<Loop>());
+function holeChains(sections: readonly Section[], closed: boolean): Loop[][] {
+  const between = closed ? sections.slice(1, -1) : sections.slice(1), used = sections.map(() => new Set<Loop>());
   return sections[0]!.holes.map(first => {
     const chain = [first];
     let c = sub(centroid(first), sections[0]!.centre);
-    sections.slice(1).forEach((s, i) => {
+    between.forEach((s, i) => {
       const far = (h: Loop) => dist(sub(centroid(h), s.centre), c), next = s.holes.filter(h => !used[i]!.has(h)).sort((a, b) => far(a) - far(b))[0]!;
       used[i]!.add(next); chain.push(next); c = sub(centroid(next), s.centre);
     });
+    if (closed) chain.push(first);
     return chain;
   });
 }
 
 /** Where each outline starts without rails: as drawn, or (`closest`) at its vertex nearest to the outline
  * before it. A circle has no vertex of its own: it starts where its neighbour does. */
-function startsOf(loops: readonly Loop[], normals: readonly P3[], closest: boolean): Station[] {
+function startsOf(loops: readonly Loop[], normals: readonly P3[], closest: boolean, closed: boolean): Station[] {
   const K = 32, centres = loops.map(centroid), out: Station[] = loops.map(() => ({ piece: 0, t: 0 }));
   const points = (i: number, from: Station): P3[] => {
     const run = runs(loops[i]!, [from])[0]!, l = run.map(p => pieceLength(p)), whole = l.reduce((a, b) => a + b, 0);
@@ -424,10 +427,12 @@ function startsOf(loops: readonly Loop[], normals: readonly P3[], closest: boole
   };
   for (let i = first + 1; i < loops.length; i++) settle(i, i - 1);
   for (let i = first - 1; i >= 0; i--) settle(i, i + 1);
+  // The ring comes back to the outline it started from, so also to the point.
+  if (closed) out[out.length - 1] = out[0]!;
   return out;
 }
 
-interface Along { v: number[]; start?: EndSlope; end?: EndSlope; ruled: boolean }
+interface Along { v: number[]; start?: EndSlope; end?: EndSlope; ruled: boolean; closed: boolean }
 /** Columns of control points through the loops, cut at `stations[rail][section]`. */
 function skinOf(loops: readonly Loop[], stations: readonly (readonly Station[])[], along: Along, spread: boolean): Skin {
   const cut = loops.map((l, i) => runs(l, stations.map(r => r[i]!)));
@@ -435,7 +440,8 @@ function skinOf(loops: readonly Loop[], stations: readonly (readonly Station[])[
   let width = 0;
   stations.forEach((_, run) => {
     let pieces = matched(cut.map(c => c[run]!));
-    // No strip may close on itself: the kernel wants its two borders apart.
+    // No strip may close on itself across the loft: the kernel wants its two borders apart. (Along a closed loft it may: a
+    // seam there would be a joint between smooth faces, at which the kernel rounds no edge.)
     if (stations.length === 1 && pieces[0]!.length === 1) pieces = pieces.map(([p]) => [part(p!, 0, 0.5), part(p!, 0.5, 1)]);
     pieces[0]!.forEach((_p, k) => {
       const column = columnOf(pieces.map(p => p[k]!), spread ? 3 : 1);
@@ -449,7 +455,7 @@ function skinOf(loops: readonly Loop[], stations: readonly (readonly Station[])[
     const h = row.subarray(k - k % 4, k - k % 4 + 4);
     return k % 4 < 3 ? h[3]! * e.along[k % 4 as 0 | 1 | 2] * (e.strength + dot(sub(cartesian(h), e.centre), e.lead)) : 0;
   });
-  return { columns, width, base: { v: along.v, rows, slopes: along.ruled ? [] : splineSlopes(along.v, rows, slope(rows[0]!, along.start), slope(rows.at(-1)!, along.end)), ruled: along.ruled } };
+  return { columns, width, closed: along.closed, base: { v: along.v, rows, slopes: along.ruled ? [] : along.closed ? closedSplineSlopes(along.v, rows) : splineSlopes(along.v, rows, slope(rows[0]!, along.start), slope(rows.at(-1)!, along.end)), ruled: along.ruled } };
 }
 
 /** How the rails move the cross-section at v (`before`: as a join of a rail is reached). */
@@ -578,12 +584,13 @@ function build(sm: Smlib, skin: Skin, sections: readonly Section[], guide: Guide
       sheets.push(sm.Shell.fromNurbs({ degrees: [p, 3], knots: [knotsU, knotsV], points: rows.map(r => r.map(cartesian)), weights: rational ? rows.map(r => r.map(q => q[3])) : null }));
       volume += fluxOf(rows, p, to - from, strip.nodes, origin);
       const border = (at: 0 | -1) => sm.Edge.fromNurbs({ degree: p, knots: knotsU, points: rows.map(r => cartesian(r.at(at)!)), weights: rational ? rows.map(r => r.at(at)![3]) : null });
+      if (skin.closed) continue;
       if (strip === strips[0]) ends[0]!.push(border(0));
       if (strip === strips.at(-1)) ends[1]!.push(border(-1));
     }
   }
-  volume = Math.abs(volume + endFlux(skin, strips[0]!.rows[0]!, origin, -1) + endFlux(skin, strips.at(-1)!.rows.at(-1)!, origin, 1));
-  const body = sm.stitch(...sheets, ...ends.map(e => sm.makeFace(new sm.Wire(e)))) as unknown;
+  volume = Math.abs(skin.closed ? volume : volume + endFlux(skin, strips[0]!.rows[0]!, origin, -1) + endFlux(skin, strips.at(-1)!.rows.at(-1)!, origin, 1));
+  const body = sm.stitch(...sheets, ...(skin.closed ? [] : ends.map(e => sm.makeFace(new sm.Wire(e))))) as unknown;
   if (!(body instanceof sm.Part)) return failure('The loft does not close around a volume. Check that its sections and rails do not cross.');
   return { part: body, volume };
 }

@@ -72,7 +72,7 @@ about world Z.
 | --- | --- |
 | Primitives | `box`, `cylinder`, `cone` (frustum, one radius may be 0), `sphere`, `torus`, `polyhedron` (a face that is not planar within 1e-9 is split into triangles; since 0.1.24 faces with holes, a `tolerance` and several shells) |
 | Profiles (`k.profile`) | `polygon` (even-odd, holes; a contour that crosses itself is refused), `circle`, `rectangle`, `roundedRectangle`, `path` (lines, three-point / radius / sagitta arcs, splines; refused if it crosses itself), `text` (always `unsupported`: no font), 2D `union`/`subtract`/`intersect`/`hull`/`offset`, `translate`/`rotate`/`scale`, `bounds`, `area` |
-| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled; `pairing`, and since 0.1.23 guide `rails`, end tangents and sections on any plane, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor; since 0.1.23 a helix, and a check of the result, below) |
+| Solids from profiles | `extrude`, `revolve`, `loft` (smooth or ruled; `pairing`, and since 0.1.23 guide `rails`, end tangents and sections on any plane, since 0.1.25 `closed`, below), `sweep` (polyline rail, or since 0.1.14 a path of lines, arcs, splines and NURBS curves, with attitude, twist, scale and anchor; since 0.1.23 a helix, and a check of the result, below) |
 | Booleans, transforms | `union`, `subtract`, `intersect`, `splitByPlane`, `translate`, `rotate` (axis, pivot), `mirror` (normal, origin), `scale` (per axis, signed) |
 | Topology (0.1.9) | `topology(solid)`: faces (name, surface kind, area, a point and its outward normal, radius and axis of round faces) and edges (curve kind, the faces each bounds, length, sample points from start to end, circle radius/centre/axis); `nameFaces(solid, names)`: names faces, and SMLib keeps a name on the face and its pieces through Booleans, transforms, fillets, chamfers and shells (new faces such as a fillet's round have none). A host that keeps references to edges stores face names and resolves them to `edgeIndices` on the solid it fillets. |
 | Features | `fillet`, `chamfer` (all edges, one planar face's edges, or chosen edges by index: `{ edgeIndices }`, since 0.1.8), `shell` (one or more open faces, or none: a closed cavity); since 0.1.14 asymmetric `chamfer` (`distance2` or `angle` from a reference face), outward `shell`, and `draft` (faces tilted about a neutral plane); faces by outward normal, `outermost` to pick among parallel faces, or `{ faceIndices }` (0.1.14) |
@@ -131,6 +131,9 @@ k.loft([{ profile: p, at: [0, 0, 0] }, { profile: k.profile.circle(5), at: [20, 
   { startTangent: 'normal', endTangent: { direction: 'normal', magnitude: 1.2 } });
 ```
 
+- `closed` (since 0.1.25): the loft runs on from the last section to the first and closes into a ring, three sections
+  or more, in order round it, the first given once. Smooth all the way round (a closed cubic: through 8 sections of a
+  torus its volume is 0.12 % short, through 12 it is 0.02 %), or `ruled`. Not with rails or end tangents.
 - A section lies on the plane through `at` with `normal` (default +Z); `xAxis` turns the profile's X in it
   (default the world X seen in the plane), and its Y is normal x X. `at` is where the profile's [0, 0] goes.
 - `rails`: curves (`{ start, segments }` or edges of a body), each through the outline of **every** section,
@@ -230,6 +233,9 @@ volume error 2.5e-15, area 1.2e-11, bbox 1.8e-14 mm.
 
 ## Changes
 
+- **0.1.25**: `loft` takes `closed`: round to the first section again, as a ring without ends or seam. Sections that are
+  placed at one origin with their outlines beside it now run the right way round (such lofts were refused before).
+  In TypeScript on the same smlibwasm build.
 - **0.1.24**: `polyhedron` takes faces with holes (`{ outer, holes }`), `{ tolerance }` for vertices slightly off
   their planes (each such face stays one planar face) and several shells with voids, so that closed triangle meshes
   become solids. In TypeScript on the same smlibwasm build. Calls with one shell of plain outlines and no tolerance

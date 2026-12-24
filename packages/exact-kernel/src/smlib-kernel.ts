@@ -391,11 +391,13 @@ function sweeps(ctx: Ctx): Pick<ExactKernel, 'extrude' | 'revolve' | 'loft' | 's
       if (rails !== undefined && (!Array.isArray(rails) || !rails.length)) invalid('Loft rails are a list of at least one curve.');
       if (options.ruled && (rails || tangent)) invalid('A ruled loft runs straight from section to section: it takes no rails and no end tangents.');
       if (rails && tangent) throw new ExactKernelError('unsupported', 'A loft takes rails or end tangents, not both: along rails, the rails set the direction at the ends.');
+      if (options.closed && (rails || tangent)) throw new ExactKernelError('unsupported', 'A closed loft has no ends: it takes no rails and no end tangents.');
+      if (options.closed && sections.length < 3) invalid('A closed loft needs at least three sections.');
       return call('loft', () => sm.scope(() => {
         const ruled = !!options.ruled;
-        if (rails || tangent || sections.some(s => s.normal !== undefined || s.xAxis !== undefined)) {
+        if (rails || tangent || options.closed || sections.some(s => s.normal !== undefined || s.xAxis !== undefined)) {
           const curves = (rails ?? []).map((r, i) => railCurve(curveEdges(sm, r), `rail ${i + 1}`));
-          return solid('loft', guidedLoft(sm, sections, { rails: curves, start: startTangent, end: endTangent, ruled, closest: pairing === 'closest' }));
+          return solid('loft', guidedLoft(sm, sections, { rails: curves, start: startTangent, end: endTangent, ruled, closest: pairing === 'closest', closed: !!options.closed }));
         }
         // Straight-edged single outlines with different vertex counts get vertices inserted as
         // OCCT's ThruSections inserts them; with equal counts they are re-started as OCCT does only

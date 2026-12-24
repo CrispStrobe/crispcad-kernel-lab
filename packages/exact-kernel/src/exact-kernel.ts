@@ -121,6 +121,9 @@ export interface LoftOptions {
   /** Directions at the two ends (since 0.1.23). Not with `ruled` or `rails`. */
   startTangent?: LoftEnd;
   endTangent?: LoftEnd;
+  /** Round to the first section again, as a ring without ends (since 0.1.25): three sections or more, in order
+   * round the ring, the first given once. Smooth all the way round, or `ruled`. Not with `rails` or end tangents. */
+  closed?: boolean;
 }
 export interface LoftSection {
   profile: ExactProfile;

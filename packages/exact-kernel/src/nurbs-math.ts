@@ -194,6 +194,17 @@ function partLength(b: Bezier, t0: number, t1: number): number {
 }
 export const turnBetween = (a: P3, b: P3): number => Math.atan2(norm(cross(a, b)), dot(a, b));
 
+/** Slopes of the cubic spline that closes: its last place is its first, and it runs on there with the same
+ * slope and curvature. Both depend on that slope linearly, so two splines settle it. */
+export function closedSplineSlopes(x: readonly number[], y: readonly Float64Array[]): Float64Array[] {
+  const last = x.length - 1, m = y[0]!.length, h0 = x[1]! - x[0]!, h1 = x[last]! - x[last - 1]!;
+  const jump = (start: Float64Array) => {
+    const d = splineSlopes(x, y, start, start);
+    return start.map((_, k) => (6 * (y[1]![k]! - y[0]![k]!) / h0 - 4 * d[0]![k]! - 2 * d[1]![k]!) / h0 - (2 * d[last - 1]![k]! + 4 * d[last]![k]! - 6 * (y[last]![k]! - y[last - 1]![k]!) / h1) / h1);
+  };
+  const none = jump(new Float64Array(m)), one = jump(new Float64Array(m).fill(1)), start = none.map((f, k) => f / (f - one[k]!));
+  return splineSlopes(x, y, start, start);
+}
 /** Derivatives at the nodes `x` of the cubic spline through `y` (one row of values per node): with the
  * derivative `start` / `end` at its ends where given, else without curvature there. */
 export function splineSlopes(x: readonly number[], y: readonly Float64Array[], start?: Float64Array, end?: Float64Array): Float64Array[] {
